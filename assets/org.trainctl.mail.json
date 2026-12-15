@@ -1,0 +1,9 @@
+{
+  "name": "org.trainctl.mail",
+  "description": "Trainctl terminal run mail queue",
+  "path": "{home}/.local/lib/trainctl/thunderbird_host.py",
+  "type": "stdio",
+  "allowed_extensions": [
+    "trainctl-mail@local.invalid"
+  ]
+}

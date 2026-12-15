@@ -1,0 +1,9 @@
+[Unit]
+Description=Collect remote training start and finish records
+
+[Timer]
+OnStartupSec=20s
+OnUnitInactiveSec=45s
+
+[Install]
+WantedBy=timers.target

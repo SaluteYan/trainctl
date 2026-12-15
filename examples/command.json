@@ -1,0 +1,11 @@
+{
+  "id": "my-training",
+  "adapter": "command",
+  "scheduler": "lab-slurm",
+  "root": "{projects}/MyProject",
+  "code_root": "{projects}/MyProject",
+  "repo": "{shared}/projects/MyProject",
+  "storage": "{shared}/logs/MyProject/trainctl",
+  "command": ["-u", "train.py", "--log-dir", "{log_dir}"],
+  "inputs": []
+}

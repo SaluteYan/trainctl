@@ -1,0 +1,13 @@
+{
+  "id": "dexflex",
+  "root": "{projects}/DexFlexProjects",
+  "code_root": "{projects}/DexFlexProjects/DexFlex",
+  "adapter": "dexflex_v4",
+  "inputs": [
+    "{shared}/datasets/DexFlex/data/l20_contact_v3/expert.pt",
+    "{shared}/datasets/DexFlex/frozen_dexgen_inputs/SHA256SUMS"
+  ],
+  "scheduler": "lab-slurm",
+  "repo": "{shared}/projects/DexFlexProjects/DexFlex-collab",
+  "storage": "{shared}/logs/DexFlex/trainctl"
+}

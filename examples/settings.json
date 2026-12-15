@@ -1,0 +1,16 @@
+{
+  "primary": "CHANGE_ME",
+  "projects": "~/PhdResearch",
+  "profiles": ["dexgen-mujoco"],
+  "status_urls": ["http://lab-gpu.local/api/status"],
+  "grafana_query_url": "",
+  "origin": "5090x4",
+  "fallback": "pro6000",
+  "hosts": {
+    "5090x4": {"ssh":"5090x4", "node":"5090x4", "gpu_model":"RTX 5090", "env":"mjlab_contact"},
+    "pro6000": {"ssh":"pro6000x4", "node":"pro6000x4", "gpu_model":"RTX PRO 6000 Max-Q", "env":"mjlab_contact"},
+    "A6000": {"ssh":"A6000x2", "node":"ada6000x2", "gpu_model":"RTX 6000 Ada", "env":"mjlab_contact-ada"},
+    "5090d": {"ssh":"5090d", "node":"workstation5090d", "gpu_model":"RTX 5090 D", "env":"mjlab_contact"}
+  },
+  "mail": null
+}

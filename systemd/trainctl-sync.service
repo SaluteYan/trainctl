@@ -1,0 +1,8 @@
+[Unit]
+Description=Archive start and finish records for tracked training runs
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/trainctl sync
+WorkingDirectory=%h
+TimeoutStartSec=5min

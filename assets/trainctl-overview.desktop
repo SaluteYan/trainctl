@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Trainctl
+Name[zh_CN]=Trainctl 训练记录
+Comment=Open the training overview in Firefox
+Exec="{home}/.local/bin/trainctl" view --all --open
+Icon=firefox
+Terminal=false
+Categories=Development;

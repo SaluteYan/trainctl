@@ -1,0 +1,24 @@
+{
+  "manifest_version": 2,
+  "name": "Trainctl 训练结束通知",
+  "description": "用本机已登录的 Thunderbird 账号发送 trainctl 训练结束邮件。",
+  "version": "1.0",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "trainctl-mail@local.invalid",
+      "strict_min_version": "140.0"
+    }
+  },
+  "permissions": [
+    "accountsRead",
+    "compose",
+    "compose.send",
+    "nativeMessaging",
+    "alarms"
+  ],
+  "background": {
+    "scripts": [
+      "mail.js"
+    ]
+  }
+}

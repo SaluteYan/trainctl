@@ -1,0 +1,19 @@
+{
+  "id": "dexgen-mujoco",
+  "adapter": "mujoco_ppo",
+  "root": "{projects}/DexGenProjects",
+  "code_root": "{projects}/DexGenProjects/DexGenReproduction_MuJoCo-YanDeveloping",
+  "scheduler": "lab-slurm",
+  "worktrees": {
+    "poise-l20": {
+      "local": "{home}/.codex/worktrees/poise-l20/DexGenReproduction_MuJoCo",
+      "shared": "{shared}/projects/DexGenProjects/DexGenReproduction_MuJoCo-poise-l20"
+    },
+    "poise-l20-supermimic": {
+      "local": "{projects}/DexGenProjects/DexGenReproduction_MuJoCo-poise-l20-supermimic",
+      "shared": "{shared}/projects/DexGenProjects/DexGenReproduction_MuJoCo-poise-l20-supermimic"
+    }
+  },
+  "repo": "{shared}/projects/DexGenProjects/DexGenReproduction_MuJoCo-YanDeveloping",
+  "storage": "{shared}/logs/DexGen/trainctl"
+}

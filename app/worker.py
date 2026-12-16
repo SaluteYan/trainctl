@@ -798,6 +798,48 @@ def collect(spec):
     return {"start": start, "end": end}
 
 
+VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv", ".avi"}
+
+
+def video_location(path):
+    """Permit a regular file in personal logs, including an equivalent Slurm pool route."""
+    relative = path.relative_to(SHARED / "logs")
+    if any(part.startswith(".") for part in relative.parts):
+        raise ValueError("无效的视频路径")
+    actual = path.resolve(strict=True)
+    valid = {SHARED.resolve() / "logs" / relative}
+    if len(actual.parts) > 4 and actual.parts[1] == "shared_pools":
+        pool = Path("/shared_pools") / actual.parts[2] / "users"
+        valid.update([pool / SHARED.name / "logs" / relative,
+                      pool / ".access" / SHARED.name / "files" / "logs" / relative])
+    if actual not in valid:
+        raise ValueError("视频文件不在个人日志目录")
+    return actual
+
+
+def video_stat(path):
+    actual = video_location(path)
+    if path.suffix.lower() not in VIDEO_SUFFIXES or path.is_symlink() or not actual.is_file():
+        raise ValueError("无效的视频文件")
+    stat = actual.stat()
+    if not stat.st_size:
+        raise ValueError("视频是空文件")
+    return stat
+
+
+def export_video(item, output):
+    path = Path(item["source"])
+    stat = video_stat(path)
+    with path.open("rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if (not os.path.samestat(stat, opened) or opened.st_size != item["bytes"]
+                or opened.st_mtime_ns != item["mtime_ns"]):
+            raise ValueError("视频版本已变化，请同步后重新选择")
+        shutil.copyfileobj(stream, output)
+        if os.fstat(stream.fileno()).st_mtime_ns != opened.st_mtime_ns:
+            raise ValueError("传输时视频已更新，请重新同步")
+
+
 def file_path(spec, name):
     directory = run_path(spec)
     rel = Path(name)
@@ -840,6 +882,9 @@ def main():
     if operation == "execute":
         return execute(read_json(Path(sys.argv[2])))
     payload = json.loads(sys.argv[2])
+    if operation == "export_video":
+        export_video(payload, sys.stdout.buffer)
+        return 0
     if operation == "fetch":
         with file_path(payload["spec"], payload["name"]).open("rb") as source:
             shutil.copyfileobj(source, sys.stdout.buffer)

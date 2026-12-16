@@ -135,7 +135,7 @@ def ingest_evaluations(state, record):
     return evaluations
 
 
-def combine(state, rows):
+def combine(state, rows, *, include_videos=True):
     result = []
     reports = read_json(state / "linked-reports.json") or {}
     for raw in rows:
@@ -196,12 +196,16 @@ def combine(state, rows):
                 child = by_id[related["id"]]
                 related["result"] = child.get("result")
                 related["at"] = child.get("actual_ended_at") or child.get("submitted_at")
+    if include_videos:
+        from videos import attach
+        attach(state, result)
     return result
 
 
-def external_records(state, active, tracked):
+def external_records(state, active, tracked, jobs=None):
     known = {str(r["job_id"]): r for r in tracked if r.get("job_id")}
-    jobs = read_json(state / "external-jobs.json") or {}
+    if jobs is None:
+        jobs = read_json(state / "external-jobs.json") or {}
     profiles = [read_json(p) for p in active.glob("*/project.json")]
     out = []
     for row in jobs.values():

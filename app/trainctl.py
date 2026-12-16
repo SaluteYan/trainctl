@@ -743,8 +743,11 @@ def fetch_file(spec, item, target):
             os.fchmod(file.fileno(), 0o660)
         path = Path(file.name)
         try:
-            result = subprocess.run(remote_command(spec["ssh"], "fetch", {"spec": spec, "name": item["path"]}),
-                                    stdout=file, stderr=subprocess.PIPE, timeout=900)
+            if "source" in item and "mtime_ns" in item:
+                command = remote_command(spec["ssh"], "export_video", item)
+            else:
+                command = remote_command(spec["ssh"], "fetch", {"spec": spec, "name": item["path"]})
+            result = subprocess.run(command, stdout=file, stderr=subprocess.PIPE, timeout=900)
             if result.returncode:
                 raise ValueError(result.stderr.decode(errors="replace").strip() or "文件传输失败")
             file.flush()
@@ -1002,13 +1005,50 @@ def cancel(args):
     return remote(spec["ssh"], "cancel", {"spec": spec, "job_id": args.confirm_job})
 
 
+def fetch_video(row, name):
+    """Resolve a listed artifact, never a client-supplied filesystem path."""
+    from videos import cache_path
+    from worker import VIDEO_SUFFIXES
+    if not isinstance(name, str) or Path(name).suffix.lower() not in VIDEO_SUFFIXES:
+        raise ValueError("请选择已登记的视频")
+    item = next((v for v in row.get("linked_videos", []) if v["path"] == name), None)
+    if item:
+        target = cache_path(STATE, item)
+        spec = {"ssh": shared_mirror_ssh()}
+        if not spec["ssh"] and not ON_CLUSTER:
+            raise ValueError("请先核对共享端 SSH 配置")
+    else:
+        item = next((v for v in row.get("artifacts", []) if v["path"] == name and v.get("media")), None)
+        if not item or row.get("external"):
+            raise ValueError("未找到此视频，请刷新列表")
+        spec = read_json(plan_file(row["id"]))["spec"]
+        target = archive_path(spec) / "files" / name
+    if target.resolve() != target or ACTIVE not in target.parents or ".." in target.parts:
+        raise ValueError("视频缓存路径无效")
+    if not target.is_file() or target.stat().st_size != item["bytes"]:
+        fetch_file(spec, item, target)
+        refresh_overview()
+    return target
+
+
 def fetch(args):
+    row = next((row for row in records() if row["id"] == args.id), None)
+    linked = row.get("linked_videos", []) if row else []
+    if row and (row.get("external") or linked):
+        if project(args.project)["id"] != row["project"]:
+            raise ValueError("此运行属于其他项目")
+        if any(item["path"] == args.artifact for item in linked):
+            return {"local_path": str(fetch_video(row, args.artifact))}
+        if row.get("external") or row.get("mirrored"):
+            if args.artifact is not None:
+                raise ValueError("请使用视频列表中的相对路径")
+            return linked
     spec = read_json(plan_file(args.id))["spec"]
     if project(args.project)["id"] != spec["project"]:
         raise ValueError("此运行属于其他项目")
     current = {item["path"]: item for item in remote(spec["ssh"], "list_artifacts", spec)}
     if args.artifact is None:
-        return sorted(current.values(), key=lambda item: (not item["media"], item["path"]))
+        return sorted([*current.values(), *linked], key=lambda item: (not item["media"], item["path"]))
     if args.artifact not in current:
         raise ValueError("请使用产物列表中的相对路径")
     item = current[args.artifact]

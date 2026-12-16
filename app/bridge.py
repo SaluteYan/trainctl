@@ -171,15 +171,22 @@ def exchange(state, request):
         jobs = updated
     report_file = state / "linked-reports.json"
     indexed = read_json(report_file) or {}
-    for ident, incoming in reports(state).items():
+    current_reports = reports(state)
+    for ident, incoming in current_reports.items():
         merged = {item["source"]: item for item in indexed.get(ident, [])}
         merged.update({item["source"]: item for item in incoming})
         indexed[ident] = list(merged.values())
     if read_json(report_file) != indexed:
         write_json(report_file, indexed)
+    from videos import index
+    personal = {k: v for k, v in jobs.items() if v.get("account") == request.get("account")}
+    videos = index(state, personal, current_reports)
+    catalog = state / "linked-videos.json"
+    if read_json(catalog) != videos:
+        write_json(catalog, videos)
     return {"events": {k: v for k, v in inventory(state).items() if k not in request["events"]},
             "snapshots": list(snapshots_for(state / "projects")),
-            "jobs": {k: v for k, v in jobs.items() if v.get("account") == request.get("account")},
+            "jobs": personal, "videos": videos,
             "reports": indexed}
 
 
@@ -207,6 +214,9 @@ def sync(state, active, site, alias, on_cluster, days=30):
     response = json.loads(answer.stdout)
     import_events(state, response["events"])
     import_snapshots(state, response.get("snapshots", []))
+    path = state / "linked-videos.json"
+    if "videos" in response and read_json(path) != response["videos"]:
+        write_json(path, response["videos"])
     path = state / "linked-reports.json"
     if read_json(path) != response["reports"]:
         write_json(path, response["reports"])

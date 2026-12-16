@@ -13,6 +13,8 @@ Run `trainctl view --all --open` to filter by project, Git branch, date and serv
 
 After you enable a project, other worktrees with the same Git origin can reuse its settings. Plan from the intended branch and verify the shared commit. Install both ends for synchronized edit history. A personal Slurm accounting ID also lets you find jobs submitted outside Trainctl under **其他作业**. Use **待归档** for unmatched jobs. The editable service runs on your own computer. The offline demo is read-only.
 
+Select **查看视频** on either the training run or its video export. The local dashboard downloads a remote clip only when you open it. To keep older clips available, use a separate output directory for each export.
+
 ## Try the offline demo
 
 On GitHub, choose **Code → Download ZIP**. Extract the archive, open the entire folder in your AI coding tool, and run `python3 demo.py` from the repository root. If you have Git installed, you can also download the repository and run the demo with these commands.
@@ -68,6 +70,8 @@ This repository includes the command-line tool, remote worker, HTML dashboard, p
 运行 `trainctl view --all --open`，按项目、Git 分支、日期或服务器筛选。标题下的简述回答三个问题。遇到了什么问题？想达到什么效果？具体改了什么？点开看实际结果、对照实验、评估和视频。即使作业已完成，实验仍可能未达预期。
 
 启用一次后，同一 Git 仓库的新分支和工作树可以沿用配置。在目标分支规划，核对共享端的提交。两端安装后可以同步修订。配置个人 Slurm 计费账号后，直接提交的任务也能在「其他作业」中找到，来源不明确的进入「待归档」。本机服务支持编辑，离线演示只读。
+
+原训练和单独的导出任务都可以点击「查看视频」。打开远端视频时才下载，之后可直接播放或另存。建议每次导出使用独立目录，避免覆盖旧版。
 
 ## 第一次用，先看效果
 

@@ -110,6 +110,7 @@ def time_series(folder):
 def overview_record(state, record):
     folder = state / "projects" / record["project"] / "runs" / record["id"]
     path = folder / "files"
+    local_files = set()
     artifacts = {item["path"]: {"name": item["path"], "size": item.get("bytes")}
                  for item in record.get("artifacts", [])}
     for local in sorted(path.rglob("*")):
@@ -119,12 +120,28 @@ def overview_record(state, record):
         if "__pycache__" in relative.parts or relative.suffix in {".pyc", ".so"}:
             continue
         try:
-            size = local.stat().st_size
+            stat = local.stat()
+            size = stat.st_size
+            local_files.add((stat.st_dev, stat.st_ino))
         except OSError:
             continue
         name = relative.as_posix()
         artifacts[name] = {"name": name, "size": size, "local": True}
-    fields = ("title", "situation", "task", "action", "result", "verdict", "notes", "branch",
+    from videos import cache_path, is_export
+    for item in record.get("linked_videos", []):
+        name = item["path"]
+        cached = cache_path(state, item)
+        source = item["source"]
+        try:
+            stat = cached.stat()
+            local = cached.is_file() and not cached.is_symlink() and stat.st_size == item["bytes"]
+            if local and (stat.st_dev, stat.st_ino) in local_files:
+                continue
+        except OSError:
+            local = False
+        artifacts[name] = {"name": name, "size": item["bytes"], "local": local, "source": source,
+                           "location": cached.relative_to(state).as_posix(), "absolute": str(cached)}
+    fields = ("newer_export", "title", "situation", "task", "action", "result", "verdict", "notes", "branch",
               "repository", "links", "related", "targets", "evidence", "evaluations", "external",
               "generated_result", "reports", "baseline_summary", "history", "heads", "conflict", "manual_fields", "mirrored", "stdout",
               "id", "project", "status", "purpose", "changes", "host", "actual_started_at",
@@ -136,6 +153,7 @@ def overview_record(state, record):
         "series": time_series(folder),
         "summary": (folder / "summary.md").is_file(),
         "chart": (folder / "curves.svg").is_file(),
+        "is_export": is_export(record),
         "artifact_root": str(path),
         "artifacts": list(artifacts.values()),
     }
@@ -174,7 +192,11 @@ def publish_firefox(state, destination, projects, runs):
         for run in runs:
             folder = Path("projects") / run["project"] / "runs" / run["id"]
             wanted.update(folder / name for name in ("run.json", "summary.md", "curves.svg"))
-            wanted.update(folder / "files" / item["name"] for item in run["artifacts"] if item.get("local"))
+            for item in run["artifacts"]:
+                relative = folder / "files" / item["name"]
+                # A linked video is published once, from the owning record.
+                if item.get("local") and item.get("location", str(relative)) == str(relative):
+                    wanted.add(relative)
         pages = [Path(f"overview-{name}.html") for name in ["all", *projects]]
         # Both locations are on the same filesystem. Refresh links even if
         # the archive writer replaced an existing filename with a new inode.

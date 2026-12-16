@@ -17,7 +17,7 @@ from zipfile import ZipFile
 HERE = Path(__file__).resolve().parent
 HOME = Path.home()
 EXAMPLES = HERE / "examples"
-PROGRAMS = ("bridge.py", "dashboard.py", "journal.py", "trainctl.py", "worker.py", "mail_notify.py", "thunderbird_host.py", "view.py", "overview.html")
+PROGRAMS = ("videos.py", "bridge.py", "dashboard.py", "journal.py", "trainctl.py", "worker.py", "mail_notify.py", "thunderbird_host.py", "view.py", "overview.html")
 
 
 def read(path):

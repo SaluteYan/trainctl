@@ -1103,7 +1103,14 @@
       .recordBar{margin:0 0 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
       .recordBar .outline{margin-left:auto;height:30px}
       #editor{border:1px solid var(--line);background:var(--paper);color:var(--ink);width:min(640px,95vw);padding:0;border-radius:16px;max-height:90vh}
-      #editor::backdrop{background:#101a385c}
+      #viewer{width:min(1000px,96vw);max-height:94vh;border:1px solid var(--line);padding:0;
+        background:var(--paper);color:var(--ink);border-radius:14px}
+      #viewer video{background:#101524;width:100%;max-height:72vh;display:block}
+      #viewer .end{gap:12px;padding:12px 18px}
+      #viewer strong{flex:1;overflow-wrap:anywhere}
+      #viewer p{padding:20px;overflow-wrap:anywhere;color:var(--muted)}
+      #viewer [hidden]{display:none}
+      #viewer::backdrop,#editor::backdrop{background:#101a385c}
       #editor label{display:block;color:var(--muted);margin-bottom:12px;font-size:13px}
       #fields,#linkRows,.formSpace{padding:0 22px}
       #editor textarea,#editor select{display:block;color:var(--ink);background:var(--paper);padding:8px 11px;border-radius:8px;border:1px solid var(--line);width:100%;font-family:inherit;font-size:14px;line-height:1.65;margin-top:5px;resize:vertical}
@@ -1162,6 +1169,15 @@
         <section class="panel detail" id="detail" aria-label="实验详情"></section>
       </div>
     </main>
+    <dialog id="viewer" aria-labelledby="videoTitle">
+      <div class="end">
+        <strong id="videoTitle"></strong>
+        <a class="outline" id="downloadVideo" hidden>另存为</a>
+        <button class="square" id="closeVideo" aria-label="关闭视频">×</button>
+      </div>
+      <p id="videoStatus" role="status"></p>
+      <video id="player" controls playsinline hidden></video>
+    </dialog>
     <dialog id="editor">
       <form id="editForm">
         <div class="end dialogBar"><h3>编辑实验记录</h3><button class="square" type="button" id="closeEdit" aria-label="关闭">×</button></div>
@@ -1377,7 +1393,11 @@
         result:'R · 实验结果',verdict:'实验结论',notes:'个人备注',evidence:'证据与文件位置',links:'实验关系',
         branch:'分支',project:'所属项目',targets:'量化目标',repository:'代码仓库',remote_directory:'远端目录'};
       const verdicts=['待验证','达到预期','部分达标','未达预期'];
-      const badge = r => '<span class="decision decision-'+verdicts.indexOf(r.verdict)+'">'+esc(r.verdict||'待验证')+'</span>';
+      const videoCount = r => r.artifacts.filter(f => kind(f) === 'video').length;
+      const badge = r => r.is_export && r.verdict === '待验证'
+        ? '<span class="decision">' + (videoCount(r) ? videoCount(r) + ' 个视频' :
+          r.newer_export ? '有后续版本' : '视频导出') + '</span>'
+        : '<span class="decision decision-'+verdicts.indexOf(r.verdict)+'">'+esc(r.verdict||'待验证')+'</span>';
       const hint = r => r.external && !r.history?.length ? (r.result||r.title) : [r.situation === '背景待补充' ? '' : r.situation, r.action === '改动待补充' ? '' : r.action,
         r.task === r.title ? '' : r.task].filter(Boolean).map(s=>s.replace(/[。；]+$/,'')).join('。');
       const starLabels={situation:'问题',task:'目标',action:'改动',result:'结果'};
@@ -1791,8 +1811,11 @@
           ['model', '模型'],
           ['data', '数据与日志'],
         ];
+        const newer = r.newer_export;
+        const notice = newer ? '<div class="extra">当前目录中的视频来自后续作业，本次未找到独立副本。' +
+          relationLink({...newer, kind:'video'}) + '</div>' : '';
         return (
-          '<div class="location"><code>' +
+          notice + '<div class="location"><code>' +
           esc(remote) +
           '</code>' +
           copyBtn(remote, '远端目录') +
@@ -1809,6 +1832,51 @@
           '</select></div><div id="fileList"></div>'
         );
       }
+      const fileUrl = path => path.split('/').map(encodeURIComponent).join('/');
+      let videoRequest = 0;
+      $('closeVideo').onclick = () => $('viewer').close();
+      $('viewer').onclose = () => {
+        videoRequest++;
+        $('player').pause();
+        $('player').removeAttribute('src');
+        $('player').load();
+        if (editable) updateArchive();
+      };
+      async function openVideo(r, file, url) {
+        const request = ++videoRequest;
+        const player = $('player'), status = $('videoStatus'), download = $('downloadVideo');
+        const name = file.name.split('/').pop();
+        $('videoTitle').textContent = name;
+        player.hidden = download.hidden = true;
+        status.hidden = false;
+        status.textContent = file.local ? '正在打开视频…' : '正在从服务器取回视频 · ' + fileSize(file.size);
+        $('viewer').showModal();
+        try {
+          if (!file.local) {
+            const response = await fetch('/video', {method:'POST',
+              headers:{'Content-Type':'application/json','X-Trainctl':editToken},
+              body:JSON.stringify({id:r.id, name:file.name})});
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error);
+            url = fileUrl(result.location);
+          }
+          if (request !== videoRequest) return;
+          download.href = url;
+          download.download = name;
+          player.hidden = download.hidden = false;
+          status.hidden = true;
+          player.onerror = () => {
+            if (request !== videoRequest) return;
+            status.hidden = false;
+            status.textContent = '浏览器无法播放此格式，请另存为后使用本地播放器打开。';
+          };
+          player.src = url;
+          player.play().catch(() => {});
+        } catch (e) {
+          if (request === videoRequest) status.textContent = '视频暂时不可用。' + e.message;
+        }
+      }
+
       function renderFiles(r, pointer) {
         const items = r.artifacts
           .filter((f) => $('fileType').value === 'all' || kind(f) === $('fileType').value)
@@ -1819,16 +1887,19 @@
           );
         $('fileList').innerHTML =
           items
-            .map((f) => {
+            .map((f, index) => {
               const type = kind(f);
-              const url = pointer + '/files/' + f.name.split('/').map(encodeURIComponent).join('/');
-              const text = esc(f.name);
-              const file = f.local
+              const url = pointer + '/files/' + fileUrl(f.name);
+              const text = esc(f.source || f.name.startsWith('video-exports/') ? f.name.split('/').pop() : f.name);
+              const playable = type === 'video' && (f.local || editable);
+              const file = f.local && !playable
                 ? '<a target="_blank" rel="noopener" href="' + esc(url) + '">' + text + '</a>'
                 : text;
               const copyValue = f.local
-                ? (r.artifact_root ? r.artifact_root + '/' + f.name : decodeURIComponent(new URL(url, window.location.href).pathname))
-                : r.host + ':' + r.remote_directory + '/' + f.name;
+                ? (f.absolute || r.artifact_root + '/' + f.name)
+                : f.source || r.host + ':' + r.remote_directory + '/' + f.name;
+              const action = playable ? '<button class="outline" data-video="' + index + '">' +
+                (f.local ? '播放' : '按需查看') + '</button>' : '';
               return (
                 '<div class="file">' +
                 icon(type === 'video' || type === 'photo' ? type : 'file') +
@@ -1839,11 +1910,17 @@
                 ' · ' +
                 fileSize(f.size) +
                 '</small></div>' +
-                copyBtn(copyValue, '文件路径') +
+                action + copyBtn(copyValue, '文件路径') +
                 '</div>'
               );
             })
-            .join('') || '<p class="muted">暂未归档文件。</p>';
+            .join('') || (r.newer_export ? '' : '<p class="muted">暂未归档文件。</p>');
+        $('fileList').onclick = event => {
+          const button = event.target.closest('[data-video]');
+          if (!button) return;
+          const file = items[Number(button.dataset.video)];
+          openVideo(r, file, file.location ? fileUrl(file.location) : pointer + '/files/' + fileUrl(file.name));
+        };
       }
 
       function renderDetail() {
@@ -1889,6 +1966,8 @@
           '<h2>' +
           esc(r.title || r.purpose || r.id) +
           '</h2><div class="recordBar">'+badge(r)+(r.branch?'<span class="branchName">'+esc(r.branch)+'</span>':'')+
+          (videoCount(r) ? '<button class="outline" id="showVideos">'+icon('video')+'查看视频 ('+videoCount(r)+')</button>' :
+           r.newer_export ? '<button class="outline" id="showVideos">查看后续版本</button>' : '')+
           (r.conflict?'<span class="decision decision-3">修订冲突 · 请合并</span>':'')+
           (editable?'<button class="outline" id="edit">编辑记录</button>':'<span class="muted">只读快照</span>')+
           '</div><dl class="facts">' +
@@ -1917,6 +1996,14 @@
           '</div><div class="quick">' +
           buttons +
           '</div>';
+        if ($('showVideos')) $('showVideos').onclick = () => {
+          tab = 'files';
+          renderDetail();
+          if (videoCount(r)) {
+            $('fileType').value = 'video';
+            renderFiles(r, pointer);
+          }
+        };
         if($('edit'))$('edit').onclick=()=>editRecord(r);
         $('detail').scrollTop = 0;
         $('back').onclick = () => {
@@ -2096,16 +2183,17 @@
       renderList();
       // Read the local archive only. The sync timer owns all cluster polling.
       async function updateArchive() {
-        if (document.hidden || $('editor').open) return;
+        if (document.hidden || $('editor').open || $('viewer').open) return;
         try {
           const response = await fetch(location.pathname, {cache:'no-store'});
           if (!response.ok) return;
           const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-          if ($('editor').open) return;
+          if ($('editor').open || $('viewer').open) return;
           editToken = doc.querySelector('meta[name="trainctl-editor"]').content;
           const text = doc.getElementById('archive').textContent;
           if (text === $('archive').textContent) return;
           const next = JSON.parse(text);
+          const fileType = $('fileType')?.value;
           const positions = [$('list').scrollTop, $('detail').scrollTop];
           const opened = Array.from(document.querySelectorAll('#detail details'), el => el.open);
           $('archive').textContent = text;
@@ -2120,6 +2208,10 @@
             if (values.has(value)) select.value = value;
           }
           renderList();
+          if (fileType && $('fileType') && Array.from($('fileType').options).some(o => o.value === fileType)) {
+            $('fileType').value = fileType;
+            $('fileType').onchange();
+          }
           document.querySelectorAll('#detail details').forEach((el,i) => { el.open = !!opened[i]; });
           $('list').scrollTop = positions[0];
           $('detail').scrollTop = positions[1];

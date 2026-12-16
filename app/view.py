@@ -114,7 +114,7 @@ def overview_record(state, record):
     artifacts = {item["path"]: {"name": item["path"], "size": item.get("bytes")}
                  for item in record.get("artifacts", [])}
     for local in sorted(path.rglob("*")):
-        if not local.is_file() or local.is_symlink():
+        if local.name.startswith(".import-") or not local.is_file() or local.is_symlink():
             continue
         relative = local.relative_to(path)
         if "__pycache__" in relative.parts or relative.suffix in {".pyc", ".so"}:
@@ -162,6 +162,9 @@ def overview_record(state, record):
 def write_page(state, name, projects, runs, template, index):
     page = state / f"overview-{name}.html"
     data = {"project": name, "projects": projects, "runs": runs, "index": index}
+    if state == (Path.home() / ".local/share/trainctl").resolve():
+        from dashboard import ORIGIN
+        data["dashboard"] = ORIGIN + "/" + page.name
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     save(page, template.replace("<!--TRAINCTL_DATA-->", payload))
     return page
@@ -234,6 +237,9 @@ def render(state, active, entry, records):
 
 
 def refresh(state, active, rows):
+    if state == (Path.home() / ".local/share/trainctl").resolve() and not in_shared(state):
+        from videos import cache_local_exports
+        cache_local_exports(state, active, rows)
     render_pages(state, active, rows, include_projects=True)
 
 

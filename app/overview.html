@@ -1103,6 +1103,8 @@
       .recordBar{margin:0 0 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
       .recordBar .outline{margin-left:auto;height:30px}
       #editor{border:1px solid var(--line);background:var(--paper);color:var(--ink);width:min(640px,95vw);padding:0;border-radius:16px;max-height:90vh}
+      .videoName{display:block;text-align:left;color:var(--accent);font:inherit;overflow-wrap:anywhere}
+      .videoName:hover{text-decoration:underline}
       #viewer{width:min(1000px,96vw);max-height:94vh;border:1px solid var(--line);padding:0;
         background:var(--paper);color:var(--ink);border-radius:14px}
       #viewer video{background:#101524;width:100%;max-height:72vh;display:block}
@@ -1892,14 +1894,17 @@
               const url = pointer + '/files/' + fileUrl(f.name);
               const text = esc(f.source || f.name.startsWith('video-exports/') ? f.name.split('/').pop() : f.name);
               const playable = type === 'video' && (f.local || editable);
-              const file = f.local && !playable
-                ? '<a target="_blank" rel="noopener" href="' + esc(url) + '">' + text + '</a>'
-                : text;
+              const file = playable
+                ? '<button class="videoName" data-video="' + index + '">' + text + '</button>'
+                : f.local ? '<a target="_blank" rel="noopener" href="' + esc(url) + '">' + text + '</a>' : text;
               const copyValue = f.local
                 ? (f.absolute || r.artifact_root + '/' + f.name)
                 : f.source || r.host + ':' + r.remote_directory + '/' + f.name;
               const action = playable ? '<button class="outline" data-video="' + index + '">' +
-                (f.local ? '播放' : '按需查看') + '</button>' : '';
+                (f.local ? '播放' : '按需查看') + '</button>' :
+                type === 'video' && offline && data.dashboard
+                  ? '<a class="outline" href="' + esc(data.dashboard) + '#' + encodeURIComponent(r.id) +
+                    '" target="_blank" rel="noopener">打开本机网页</a>' : '';
               return (
                 '<div class="file">' +
                 icon(type === 'video' || type === 'photo' ? type : 'file') +

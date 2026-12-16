@@ -134,3 +134,77 @@ def attach(state, rows):
 def cache_path(state, item):
     return (state / "projects" / item["cache_project"] / "runs" / item["cache_id"]
             / "files" / item["path"])
+
+
+def local_exports(profile):
+    """Only inspect video manifests in the registered project and its worktrees."""
+    locations = [profile.get("root"), profile.get("code_root")]
+    locations.extend(w.get("local") for w in profile.get("worktrees", {}).values())
+    for location in dict.fromkeys(locations):
+        if not location:
+            continue
+        root = Path(location).expanduser() / "videos"
+        if root.is_symlink() or not root.is_dir():
+            continue
+        for report in (*root.glob("*.json"), *root.glob("*/*.json")):
+            try:
+                if (report.parent.is_symlink() or report.is_symlink() or not report.is_file()
+                        or report.stat().st_size > 4 * 1024**2):
+                    continue
+                data = read_json(report)
+                if not isinstance(data, dict) or not isinstance(data.get("run_id"), str):
+                    continue
+                if not isinstance(data.get("videos"), list):
+                    continue
+            except (OSError, ValueError):
+                continue
+            for entry in data["videos"]:
+                name = entry.get("file") if isinstance(entry, dict) else None
+                if isinstance(name, str) and Path(name).name == name and Path(name).suffix.lower() in VIDEO_SUFFIXES:
+                    yield data["run_id"], report.parent / name
+
+
+def snapshot_local_video(path, target, stat):
+    """Publish a private copy so re-exporting in place cannot change the archive."""
+    import os
+    import shutil
+    from tempfile import NamedTemporaryFile
+
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with path.open("rb") as src, NamedTemporaryFile(dir=target.parent, prefix=".import-") as tmp:
+        if not os.path.samestat(stat, os.fstat(src.fileno())):
+            return
+        shutil.copyfileobj(src, tmp)
+        tmp.flush()
+        if tmp.tell() == stat.st_size and os.fstat(src.fileno()).st_mtime_ns == stat.st_mtime_ns:
+            os.link(tmp.name, target)  # Atomic, never replace a concurrent download.
+
+
+def cache_local_exports(state, active, rows):
+    """Use matching project exports before offering a network transfer."""
+    projects = {}
+    for row in rows:
+        for item in row.get("linked_videos", []):
+            if item.get("training") != row["id"]:
+                continue
+            target = cache_path(state, item)
+            if target.exists() or target.is_symlink():
+                continue
+            name = Path(item["source"]).name
+            key = (row["id"], name, item["bytes"], item["mtime_ns"])
+            projects.setdefault(row["project"], {})[key] = target
+
+    for project, missing in projects.items():
+        profile = read_json(active / project / "project.json") or {}
+        for run, path in local_exports(profile):
+            try:
+                if path.is_symlink() or not path.is_file():
+                    continue
+                stat = path.stat()
+                key = (run, path.name, stat.st_size, stat.st_mtime_ns)
+                target = missing.get(key)
+                if target and target.resolve() == target and active in target.parents:
+                    snapshot_local_video(path, target, stat)
+            except (OSError, ValueError, RuntimeError):
+                # Leave the remote entry usable if a local export is unavailable.
+                continue

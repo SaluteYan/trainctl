@@ -107,3 +107,49 @@ class ExportTests(unittest.TestCase):
         self.file.write_bytes(b"changed")
         with self.assertRaises(ValueError):
             worker.export_video(item, BytesIO())
+
+    def test_worktree_exports_play_from_both_firefox_records(self):
+        catalog = videos.index(self.state, self.jobs, {"train": [{"videos": [str(self.file)]}]})
+        worker.write_json(self.state / "linked-videos.json", catalog)
+        rows = self.rows()
+        parent, _, latest = rows
+        item, = latest["linked_videos"]
+        target = videos.cache_path(self.state, item)
+        profile = self.active / "demo/project.json"
+        tree = self.root / "worktree"
+        worker.write_json(profile, dict(worker.read_json(profile), worktrees={"topic": {"local": str(tree)}}))
+        source = tree / "videos/export/paired.mp4"
+        source.parent.mkdir(parents=True)
+        source.write_bytes(self.file.read_bytes())
+        manifest = source.with_name("eval_videos.json")
+        report = dict(run_id="train", videos=[dict(file=source.name)])
+        worker.write_json(manifest, report)
+        videos.cache_local_exports(self.state, self.active, rows)
+        self.assertFalse(target.exists())  # Different timestamp, same filename and length.
+        os.utime(source, (100, 100))
+        worker.write_json(manifest, dict(report, run_id="different-training"))
+        videos.cache_local_exports(self.state, self.active, rows)
+        self.assertFalse(target.exists())
+        worker.write_json(manifest, report)
+        videos.cache_local_exports(self.state, self.active, rows)
+        self.assertEqual(target.read_bytes(), b"example")
+        self.assertFalse(target.samefile(source))
+        source.write_bytes(b"changed")
+        videos.cache_local_exports(self.state, self.active, rows)
+        self.assertEqual(target.read_bytes(), b"example")
+        runs = [view.overview_record(self.state, row) for row in (parent, latest)]
+        firefox = self.root / "firefox"
+        view.publish_firefox(self.state, firefox, ["demo"], runs)
+        for run in runs:
+            clip, = run["artifacts"]
+            self.assertTrue(clip["local"])
+            relative = clip.get("location") or f'projects/demo/runs/{run["id"]}/files/{clip["name"]}'
+            self.assertTrue((firefox / relative).samefile(target))
+
+    def test_manifest_cannot_link_outside_video_folder(self):
+        tree = self.root / "project"
+        folder = tree / "videos"
+        folder.mkdir(parents=True)
+        worker.write_json(folder / "eval.json", dict(run_id="train", videos=[
+            dict(file="../secret.mp4"), dict(file="/tmp/secret.mp4"), dict(file="secrets.json")]))
+        self.assertEqual(list(videos.local_exports({"root": str(tree)})), [])

@@ -9,6 +9,7 @@
 | 要问的内容 | 填写位置或用途 |
 | --- | --- |
 | 共享主账号 | 假设目录是 /shared/users/alice，那么 primary 填 alice，各台登录名可以不同 |
+| 个人独占的 Slurm 计费账号 | 可选的 slurm_account，用于查找直接提交的个人作业。若多人共用或不清楚，请留空 |
 | 电脑上的科研项目总目录 | projects，示例为 ~/PhdResearch |
 | 已有的训练代码和数据在哪 | 核对 examples 中对应模板的 root、code_root、repo、storage 和 inputs |
 | 集群首页、节点名和本机 SSH 别名 | status_urls 指向首页下的 /api/status；hosts 里的 ssh 是本机实际能连到的名字 |
@@ -53,14 +54,24 @@ python3 setup.py install --timer
 
 看到项目编号、正确的共享目录和节点列表后，再按[训练使用说明](usage.md)做无邮件预检。空台账首次打开显示「暂无实验记录」。
 
-## 4. 可选的服务器入口
+## 4. 共享台账与服务器入口
 
-只用个人电脑提交时，trainctl 通过 SSH 发送执行程序。若要直接在服务器对话中创建方案、查历史，按以下步骤在本人共享目录安装一次。
+只用个人电脑提交时，trainctl 通过 SSH 发送执行程序。若要同步描述、从 Slurm 补录作业或直接在服务器对话中创建方案和查历史，按以下步骤在本人共享目录安装一次。
 
 1. 使用主账号，在共享区的 projects 下克隆本仓库，或把从 GitHub 下载的源码解压到这里。准备独立的 settings.json，沿用本机的 primary、profiles、SSH 别名、节点和环境配置，mail 设为 null。共享端通过模板中的 repo 定位项目。避免把个人邮件、密钥或本机台账传到服务器。
 2. 在共享端的仓库目录执行 `python3 setup.py doctor --shared` 和 `python3 setup.py install --shared`。检查打印的项目路径，再根据需要执行指定项目的 enable。工具使用 /shared/users/主账号/bin/trainctl，建议将这个 bin 目录加入各节点的 PATH。
 3. 在各节点运行该入口的 project 和 cluster，并核实共享目录、输出目录、.local/share/trainctl 及 .config/trainctl 的跨节点权限。不同 UID 的账户需管理员配置默认 ACL。共享端与本机使用相同项目编号和提交别名。
-4. 双向同步的是方案与提交标志。各端根据共享作业回执获取运行状态，按需取回文件。请在一台个人电脑上启用邮件，避免多台桌面重复投递。
+4. 双向同步方案、提交标志、运行摘要和修订记录。两端版本和 slurm_account 保持一致，个人备注也会存到共享账号下。各端根据共享作业回执获取运行状态，按需取回文件。请在一台个人电脑上启用邮件，避免多台桌面重复投递。
+
+安装本机时使用 `--timer` 会启动用户级同步定时器和网页服务。更新程序时用 `python3 setup.py install --upgrade --timer`。在本机运行以下命令验收。
+
+```bash
+systemctl --user is-active trainctl-sync.timer trainctl-view.service
+trainctl discover --days 30
+trainctl view --all --open
+```
+
+网页仅在本机 127.0.0.1:18763 监听，勿对外转发。使用可信个人电脑。无 systemd 时可以在另一个终端运行 `trainctl serve` 并按需执行 `trainctl sync`。关闭服务用 `systemctl --user disable --now trainctl-view.service`。浏览器直接打开 HTML 时只能查看。系统休眠或用户会话退出后，同步可能暂停。
 
 ## 5. 可选的 Thunderbird 提醒
 

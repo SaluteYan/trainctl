@@ -37,6 +37,7 @@ class Deployment(unittest.TestCase):
         self.deploy("doctor")
         self.deploy("install")
         self.deploy("install")
+        self.assertTrue((self.home / ".config/systemd/user/trainctl-view.service").is_file())
         executable = self.home / ".local/bin/trainctl"
         for project in ("DexGenProjects", "DexFlexProjects", "MyProject"):
             def call(*args):

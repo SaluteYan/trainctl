@@ -19,7 +19,7 @@ from urllib.parse import urlencode
 from urllib.request import ProxyHandler, build_opener
 from uuid import uuid4
 
-from worker import SHARED, TRAINCTL_SITE, in_shared, git_prefix, fetch_status_api, job_name, read_json, run_path, write_json
+from worker import repo_identity, SHARED, TRAINCTL_SITE, in_shared, git_prefix, fetch_status_api, job_name, read_json, run_path, write_json
 
 
 SOURCE = "TRAINCTL_SITE = " + repr(TRAINCTL_SITE) + "\n" + Path(__file__).resolve().with_name("worker.py").read_text(encoding="utf-8")
@@ -44,6 +44,11 @@ trainctl start ID --confirm ID。过期或更改资源、参数、代码后重�
 使用 trainctl list --refresh 核对 JobID、状态和结果，状态不明时先核对回执和队列。
 查看总览用 trainctl view，按需取回产物用 trainctl fetch。只有用户明确授权取消时才运行
 trainctl cancel ID --confirm-job JOB_ID。该工具使用实验室的共享 Git 仓库和调度器。
+生成方案时根据对话填写 --title 短标题、--situation 问题、--goal 目标、--purpose 目的和 --changes 改动。
+仅在有依据时填 --baseline-run、--resume-run、--reference-run 和 --targets。随原方案一次确认。
+用实际分支核对共享提交。查结果时有新证据可用 trainctl annotate ID --ai --fields 补充 result 和 evidence。
+任务状态与研究结论分开，缺少证据时保持待验证。用 trainctl view --all --open 查看或编辑台账。
+
 """
 
 
@@ -119,26 +124,70 @@ def project_paths(value):
 
 def project(path, required=True):
     checkout = project_root(path)
-    root = primary_checkout(checkout)
-    probes = {root, checkout}
-    for filename in sorted(ACTIVE.glob("*/project.json")):
-        value = read_json(filename)
-        # Explicit aliases retain the same tracking ID, ledger and host policy.
-        # Match only this exact checkout, never all siblings of the Git root.
-        for branch, route in (value or {}).get("worktrees", {}).items():
-            if checkout not in {Path(route[k]).resolve() for k in ("local","shared")}:
-                continue
-            if git(checkout, "branch", "--show-current") != branch:
-                raise ValueError("工作树分支不匹配，请核对当前分支")
-            code = route["shared"]
-            hosts = {key: dict(host,repo=code,source_repo=code)
-                     for key, host in value["hosts"].items()}
-            return dict(value,hosts=hosts,code_root=str(checkout),worktree_branch=branch)
-        if value and (probes & project_paths(value)):
-            return value
+    profiles = [read_json(p) for p in sorted(ACTIVE.glob("*/project.json"))]
+    identity = repo_identity(checkout) if (checkout / ".git").exists() else ""
+    matches = []
+    for entry in profiles:
+        explicit = project_paths(entry)
+        exact = checkout in explicit
+        route = next(((key, value) for key, value in entry.get("worktrees", {}).items()
+                      if checkout in {Path(value[k]).resolve() for k in ("local", "shared")}), None)
+        registered = entry.get("repository", "")
+        if not registered:
+            folder = Path(entry.get("code_root", entry["root"]))
+            if not folder.exists() and entry.get("shared_origin"):
+                folder = Path(entry["hosts"][entry["shared_origin"]]["repo"])
+            if folder.exists():
+                registered = repo_identity(folder)
+        if not (exact or route or (identity and identity == registered)):
+            continue
+        candidate = dict(entry)
+        if registered or identity:
+            candidate["repository"] = registered or identity
+        if identity and registered and identity != registered:
+            if exact or route:
+                raise ValueError("当前仓库与已登记 origin 不符")
+            continue
+        if (checkout / ".git").exists() and entry.get("shared_origin"):
+            branch = git(checkout, "branch", "--show-current")
+            if route and branch != route[0]:
+                if not identity or identity != registered:
+                    raise ValueError("工作树分支不匹配，请核对当前分支")
+                route = None
+            candidate.update(checkout=str(checkout), worktree_branch=branch,
+                             local_commit=git(checkout, "rev-parse", "HEAD"))
+            if route:
+                candidate = routed(candidate, route[1]["shared"])
+            elif identity:
+                candidate["discover"] = True
+        matches.append((2 if route else 1 if exact else 0, candidate))
+    if matches:
+        priority = max(m[0] for m in matches)
+        candidates = [entry for rank, entry in matches if rank == priority]
+        if len(candidates) != 1:
+            raise ValueError("该仓库对应多个训练项目，请从明确登记的目录发起")
+        return candidates[0]
     if required:
-        raise ValueError(f"目录尚未启用训练追踪：{root}")
+        raise ValueError(f"目录尚未启用训练追踪：{checkout}")
     return None
+
+
+def routed(entry, repo):
+    return dict(entry, hosts={k: dict(host, repo=repo, source_repo=repo) for k, host in entry["hosts"].items()})
+
+
+def resolve_source(entry, commit, create=False):
+    origin = entry["hosts"][entry["shared_origin"]]
+    if entry.get("checkout"):
+        if not entry.get("worktree_branch"):
+            raise ValueError("当前工作树未绑定分支，请在指定分支生成方案")
+        if git(entry["checkout"], "status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude)AGENTS.md"):
+            raise ValueError("工作树有未提交改动，请先核对训练版本")
+    return remote(origin["ssh"], "source", {
+        "repo": origin["repo"], "commit": commit, "adapter": entry.get("adapter"),
+        "branch": entry.get("worktree_branch"), "local_commit": entry.get("local_commit"),
+        "repository": entry.get("repository"), "discover": entry.get("discover"), "create": create,
+    })
 
 
 def add_guidance(root):
@@ -179,6 +228,8 @@ def enable(args):
                 raise ValueError(f"项目编号 {name} 已关联到 {existing['root']}")
             return existing
         value = {**profile, "root": str(owner), "code_root": str(code_root)}
+        if (code_root / ".git").exists():
+            value["repository"] = repo_identity(code_root)
         add_guidance(owner)
         write_json(folder / "project.json", value)
     refresh_overview()
@@ -428,13 +479,27 @@ def slurm_candidates(entry, args):
     return result
 
 
+def requested_links(args, inputs):
+    links = {k: getattr(args, k) for k in ("baseline", "resume", "reference") if getattr(args, k)}
+    if not links.get("resume"):
+        paths = [p for p in inputs if "/checkpoints/" in p]
+        resumed = [part for path in paths for part in Path(path).parts if RUN_ID.fullmatch(part)]
+        if len(set(resumed)) == 1:
+            links["resume"] = resumed[:1]
+    if links:
+        known = {row["id"] for row in records()}
+        if any(ident not in known for ids in links.values() for ident in ids):
+            raise ValueError("关联实验请使用已登记的完整运行编号")
+    return links
+
+
 def plan(args):
     entry = project(args.project)
     origin = entry.get("shared_origin")
     if origin:
-        src = entry["hosts"][origin]
-        source = remote(src["ssh"], "source", {"repo":src["repo"], "commit":args.commit, "adapter":entry.get("adapter"), "branch":entry.get("worktree_branch")})
-        commit, root, param_source = source["commit"], src["repo"], source["files"]
+        source = resolve_source(entry, args.commit, create=not args.no_confirmation_mail)
+        entry = routed(entry, source["repo"])
+        commit, root, param_source = source["commit"], source["repo"], source["files"]
     else:
         working_root = project_root(args.project)
         code_root = Path(entry.get("code_root", entry["root"]))
@@ -524,6 +589,16 @@ os.execv("/bin/bash",["/bin/bash","experiments/l20_contact_v4/run.sh","train_all
                 "parameters": params, "inputs": inputs, "min_free_mib": args.min_free_mib,
                 "max_load": args.max_load, "disk_gib": node.get("disk_gib", 20), "gpus": [gpu],
                 "created_at": datetime.now(timezone.utc).isoformat()}
+        spec["repository"] = source["repository"] if origin else repo_identity(root)
+        spec["branch"] = source["branch"] if origin else git(root, "branch", "--show-current")
+        spec["title"] = args.title or args.purpose.split("（")[0][:42]
+        spec["situation"] = args.situation or "背景待补充"
+        spec["task"] = args.goal or args.purpose
+        spec["action"] = args.changes
+        spec["targets"] = json.loads(args.targets)
+        spec["links"] = requested_links(args, inputs)
+        from journal import validate
+        validate({k: spec[k] for k in ("title", "situation", "task", "action", "targets", "links")})
         directory = Path(node["storage"]) / run_id
         if "slurm" in gpu:
             spec["slurm"] = gpu["slurm"]
@@ -557,6 +632,7 @@ os.execv("/bin/bash",["/bin/bash","experiments/l20_contact_v4/run.sh","train_all
     write_json(PLANS / f"{run_id}.json", plan_record)
     push_shared_plan(run_id, plan_record)
     return {"plan_id": run_id, "status": "awaiting_confirmation",
+            **{k: spec[k] for k in ("title", "situation", "task", "action", "targets", "links", "repository", "branch")},
             "confirmation_expires_at": confirmation_deadline(spec).isoformat(),
             "confirmation_mail": confirmation_mail,
             **({"job_name": job_name(spec)} if spec.get("slurm") else {}),
@@ -596,6 +672,11 @@ def start(args):
             raise ValueError("此方案属于其他项目")
         if active.get("scheduler") == "lab-slurm" and not spec.get("slurm"):
             raise ValueError("旧直连方案已失效，请使用 Slurm 重新规划")
+        if spec.get("slurm") and spec.get("branch") and not value.get("submitted"):
+            source = resolve_source(active, spec["commit"])
+            if source["branch"] != spec["branch"] or source["repo"] != spec["repo"]:
+                raise ValueError("分支或共享工作树已变化，请在原工作树重新核对")
+            active = routed(active, source["repo"])
         if spec.get("slurm"):
             host = active["hosts"].get(spec["host"], {})
             if (active.get("scheduler") != "lab-slurm" or (spec["slurm"]["node"] != "auto" and host.get("node") != spec["slurm"]["node"])
@@ -747,6 +828,13 @@ def sync_plan(spec):
     return old
 
 
+def sync_journal(days=30):
+    if STATE != DEFAULT_STATE.resolve():
+        return
+    from bridge import sync
+    sync(STATE, ACTIVE, TRAINCTL_SITE, shared_mirror_ssh(), ON_CLUSTER, days)
+
+
 def refresh_overview():
     from view import refresh
     refresh(STATE, ACTIVE, records())
@@ -766,7 +854,7 @@ def sync_gmail(rows):
     errors = {}
     for row in rows:
         try:
-            if eligible(row, config):
+            if not row.get("external") and not row.get("mirrored") and eligible(row, config):
                 deliver(archive_path(row), row, config, sender)
         except (OSError, ValueError) as exc:
             errors[row["id"]] = str(exc)
@@ -803,7 +891,7 @@ def mail(args):
     else:
         result["sender_configured"] = credentials(CONFIG.parent) is not None
     for row in records():
-        if eligible(row, config):
+        if not row.get("external") and not row.get("mirrored") and eligible(row, config):
             delivery = read_json(archive_path(row) / "gmail-delivery.json") or {}
             state = "sent" if delivery.get("status") == "sent" else "pending"
             result[state] += 1
@@ -820,11 +908,15 @@ def sync(_args):
                 sync_plan(plan_record["spec"])
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             errors[path.stem] = str(exc)
+    try:
+        sync_journal()
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
+        errors["journal"] = str(exc)
     rows = records()
     from view import refresh
     refresh(STATE, ACTIVE, rows)
     try:
-        mail_errors = sync_gmail(rows)
+        mail_errors = sync_gmail([r for r in rows if not r.get("external") and not r.get("mirrored")])
     except (OSError, ValueError, KeyError) as exc:
         mail_errors = {"configuration": str(exc)}
     if errors or mail_errors:
@@ -833,9 +925,53 @@ def sync(_args):
 
 
 def records(entry=None):
-    parent = ACTIVE / entry["id"] if entry else ACTIVE
-    pattern = "runs/*/run.json" if entry else "*/runs/*/run.json"
-    return sorted((read_json(file) for file in parent.glob(pattern)), key=lambda row: row["id"], reverse=True)
+    from journal import combine, external_records
+    from bridge import progress
+    rows = [read_json(file) for file in ACTIVE.glob("*/runs/*/run.json")]
+    tracked = {row["id"]: row for row in rows}
+    for path in (STATE / "mirrored-runs").glob("*/*.json"):
+        snapshot = read_json(path)
+        local = tracked.get(path.stem)
+        if not local or progress(snapshot) > progress(local):
+            tracked[path.stem] = dict(snapshot, mirrored=True)
+    rows = list(tracked.values())
+    rows.extend(external_records(STATE, ACTIVE, rows))
+    merged = combine(STATE, rows)
+    return sorted((r for r in merged if not entry or r["project"] == entry["id"]),
+                  key=lambda r: r.get("actual_started_at") or r.get("submitted_at") or r["id"], reverse=True)
+
+
+def annotate(args):
+    from journal import revise
+    row = next((r for r in records() if r["id"] == args.id), None)
+    if not row:
+        raise ValueError("未找到运行记录")
+    fields = json.loads(args.fields)
+    check_edit(row, fields)
+    event = revise(STATE, args.id, fields, "ai" if args.ai else "manual", row["heads"])
+    refresh_overview()
+    return event
+
+
+def check_edit(row, fields):
+    from journal import validate
+    validate(fields)
+    if not row.get("external") and set(fields) & {"project", "branch", "remote_directory", "repository"}:
+        raise ValueError("原始训练项目、分支和目录不可编辑")
+    if "project" in fields and fields["project"] != "inbox" and not (ACTIVE / fields["project"] / "project.json").is_file():
+        raise ValueError("请选择已登记项目")
+    if "links" in fields:
+        ids = {r["id"] for r in records()} - {row["id"]}
+        if any(v not in ids for group in fields["links"].values() for v in group):
+            raise ValueError("请关联其他已登记实验")
+
+
+def discover(args):
+    if not 1 <= args.days <= 365:
+        raise ValueError("回溯天数应为 1–365")
+    sync_journal(args.days)
+    refresh_overview()
+    return [r for r in records() if r.get("external")]
 
 
 def show_runs(args):
@@ -847,6 +983,10 @@ def show_runs(args):
             spec = value["spec"]
             if value["submitted"] and (not entry or spec["project"] == entry["id"]):
                 sync_plan(spec)
+        try:
+            sync_journal()
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            print(f"共享补录暂未同步：{exc}", file=sys.stderr)
         refresh_overview()
     return records(entry)
 
@@ -879,8 +1019,21 @@ def fetch(args):
 
 
 def view(args):
-    from view import firefox_folder, refresh, render
+    from view import firefox_folder, refresh
     entry = None if args.all else project(args.project, required=False)
+    if not ON_CLUSTER:
+        from dashboard import ORIGIN
+        page = f"overview-{entry['id'] if entry else 'all'}.html"
+        url = ORIGIN + "/" + page
+        if STATE == HOME_STATE:
+            try:
+                with build_opener(ProxyHandler({})).open(url, timeout=2) as response:
+                    if b"trainctl-editor" in response.read(1024):
+                        if args.open:
+                            subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        return {"url": url, "path": str(STATE / page)}
+            except OSError:
+                pass
     destination = firefox_folder(STATE) if not ON_CLUSTER else None
     if destination is not None:
         refresh(STATE, ACTIVE, records())
@@ -890,7 +1043,8 @@ def view(args):
             subprocess.run(["systemd-run", "--user", "--quiet", "--collect",
                             "/usr/bin/firefox", "--new-tab", html_path.as_uri()], check=True)
         return {"path": str(html_path), "archive_path": str(STATE / html_path.name)}
-    html_path = render(STATE, ACTIVE, entry, records(entry))
+    refresh(STATE, ACTIVE, records())
+    html_path = STATE / ("overview-" + (entry["id"] if entry else "all") + ".html")
     if args.open:
         subprocess.Popen(["xdg-open", str(html_path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return {"path": str(html_path)}
@@ -905,7 +1059,20 @@ def main():
         operations[name].add_argument("--project", default=str(Path.cwd()), help="项目文件夹")
     operations["enable"].add_argument("--profile", help="项目 JSON 配置文件")
     operations["health"].add_argument("host", help="Grafana 主机名")
+    note = sub.add_parser("annotate", help="追加修订，保留原始记录")
+    note.add_argument("id")
+    note.add_argument("--fields", required=True, help="JSON 对象")
+    note.add_argument("--ai", action="store_true", help="自动整理，不覆盖人工修订")
+    find = sub.add_parser("discover", help="发现个人 Slurm 账户的其他作业")
+    find.add_argument("--days", type=int, default=30)
+    sub.add_parser("serve", help="只监听本机的可编辑实验页面")
     planner = operations["plan"]
+    planner.add_argument("--title", help="实验短标题")
+    planner.add_argument("--situation", help="问题背景")
+    planner.add_argument("--goal", help="实验目标")
+    planner.add_argument("--targets", default="[]", help="训练指标目标 JSON 数组")
+    for kind in ("baseline", "reference", "resume"):
+        planner.add_argument("--" + kind + "-run", dest=kind, action="append", help="关联的运行编号")
     planner.add_argument("--purpose", required=True)
     planner.add_argument("--changes", required=True)
     planner.add_argument("--min-free-mib", type=int, help="仅旧式直连项目")
@@ -942,7 +1109,8 @@ def main():
     mail_commands.add_parser("test", help="向当前配置的收件地址排队一封测试邮件")
     mail_commands.add_parser("setup", help="从本机终端配置 Gmail 发件账号").add_argument("sender", nargs="?")
     args = parser.parse_args()
-    actions = {"enable": enable, "project": lambda a: project(a.project, required=False) or
+    from dashboard import serve
+    actions = {"annotate": annotate, "discover": discover, "serve": lambda _: serve(), "enable": enable, "project": lambda a: project(a.project, required=False) or
                {"enabled": False, "root": str(project_root(a.project))},
                "cluster": lambda a: cluster_snapshot(project(a.project)),
                "gpus": lambda _: gpu_snapshot(), "health": lambda a: remote(config()["hosts"][a.host], "health", {}),

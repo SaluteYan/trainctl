@@ -120,9 +120,74 @@ def gpu_inventory():
     return result
 
 
+def repo_identity(repo):
+    """Normalize HTTPS, SSH and GitHub SSH aliases without recording credentials."""
+    from urllib.parse import urlsplit
+    try:
+        url = command("git", "remote", "get-url", "origin", cwd=repo)
+    except subprocess.CalledProcessError:
+        return ""
+    if "://" not in url:
+        match = re.fullmatch(r"(?:[^@/:]+@)?([^/:]+):(.+)", url)
+        if not match:
+            return ""
+        url = "ssh://" + match[1] + "/" + match[2]
+    parsed = urlsplit(url)
+    host = parsed.hostname
+    if not host or not re.fullmatch(r"[\w.-]+", host) or host.startswith("-"):
+        return ""
+    if parsed.scheme == "ssh" and host != "github.com":
+        response = subprocess.run(["ssh", "-G", host], capture_output=True, text=True)
+        host = next((line.split()[1] for line in response.stdout.splitlines()
+                     if line.startswith("hostname ")), host)
+    path = re.sub(r"\.git$", "", parsed.path.strip("/"))
+    return f"{host}/{path}".lower() if path else ""
+
+
+def branch_checkout(repo, branch, expected, create):
+    refs = command("git", "worktree", "list", "--porcelain", cwd=repo)
+    for section in refs.split("\n\n"):
+        lines = section.splitlines()
+        if "branch refs/heads/" + branch in lines:
+            tree = Path(lines[0][9:])
+            if tree.parent.resolve() != repo.parent.resolve() or not tree.is_dir():
+                raise ValueError("该分支未在对应共享项目目录检出，请核对工作树")
+            return repo.parent / tree.name
+    if not create:
+        raise ValueError("共享端尚未检出该分支。只读预检不会创建工作树，请先同步对应版本")
+    command("git", "check-ref-format", "--branch", branch, cwd=repo)
+    remote = "refs/heads/" + branch
+    result = command("git", "ls-remote", "--heads", "origin", remote, cwd=repo)
+    if not result or result.split()[0] != expected:
+        raise ValueError("共享端缺少同版本分支，请先将已提交版本推送到 origin")
+    command("git", "fetch", "--no-tags", "origin", remote, cwd=repo)
+    if command("git", "rev-parse", "FETCH_HEAD", cwd=repo) != expected:
+        raise ValueError("获取期间分支已更新，请重新规划")
+    repo_name = repo_identity(repo).split("/")[-1]
+    prefix = repo.name[:len(repo_name)] if repo_name and repo.name.lower().startswith(repo_name) else repo.name
+    target = repo.parent / (prefix + "-" + branch.replace("/", "-"))
+    if target.exists():
+        raise ValueError("目标工作树目录已存在，请核对归属")
+    exists = subprocess.run(["git", *git_prefix(repo)[1:], "show-ref", "--verify", "--quiet", remote], cwd=repo)
+    if exists.returncode == 0:
+        if command("git", "rev-parse", remote, cwd=repo) != expected:
+            raise ValueError("共享端同名分支已有不同提交")
+        command("git", "worktree", "add", str(target), branch, cwd=repo)
+    else:
+        command("git", "worktree", "add", "-b", branch, str(target), expected, cwd=repo)
+    return target
+
+
 def shared_source(payload):
     repo = Path(payload["repo"])
     ref = payload["commit"]
+    identity = repo_identity(repo)
+    if payload.get("repository") and payload["repository"] != identity:
+        raise ValueError("本机与共享仓库的 origin 不一致")
+    if payload.get("discover") and not identity:
+        raise ValueError("请先为共享工作树配置 origin")
+    if payload.get("discover"):
+        repo = branch_checkout(repo, payload["branch"], payload["local_commit"], payload.get("create", False))
     if not repo.is_absolute() or not re.fullmatch(r"[A-Za-z0-9_./][A-Za-z0-9_.~^/-]*",ref):
         raise ValueError("无效共享仓库或 Git 版本")
     commit = command("git","rev-parse","--verify",ref+"^{commit}",cwd=repo)
@@ -138,11 +203,18 @@ def shared_source(payload):
         paths = ("scripts/train_mujoco_ppo.py", "dexgen/rl/ppo.py")
         if command("git","ls-tree","--name-only",commit,"--","dexgen/poise/ppo.py",cwd=repo):
             paths += ("dexgen/poise/ppo.py",)
-    return {"commit": commit, "files": {p: command("git", "show", commit + ":" + p, cwd=repo) for p in paths}}
+    if payload.get("local_commit") and payload["local_commit"] != commit:
+        raise ValueError("共享工作树与本机提交不一致，请先同步，禁止回退默认分支")
+    branch = command("git", "branch", "--show-current", cwd=repo)
+    return {"commit": commit, "branch": branch, "repository": identity, "repo": str(repo), "files": {p: command("git", "show", commit + ":" + p, cwd=repo) for p in paths}}
 
 
 def preflight(spec, check_gpu=True):
     repo = Path(spec["repo"])
+    if spec.get("branch") and command("git", "branch", "--show-current", cwd=repo) != spec["branch"]:
+        raise ValueError("工作树分支已变化，请重新规划")
+    if spec.get("repository") and repo_identity(repo) != spec["repository"]:
+        raise ValueError("仓库来源已变化，请重新规划")
     if command("git", "rev-parse", "HEAD", cwd=repo) != spec["commit"]:
         raise ValueError("Remote Git HEAD differs from the planned commit")
     if command("git", "status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude)AGENTS.md", cwd=repo):

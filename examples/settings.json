@@ -1,4 +1,5 @@
 {
+  "slurm_account": "",
   "primary": "CHANGE_ME",
   "projects": "~/PhdResearch",
   "profiles": ["dexgen-mujoco"],

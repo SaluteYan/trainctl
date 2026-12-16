@@ -124,7 +124,10 @@ def overview_record(state, record):
             continue
         name = relative.as_posix()
         artifacts[name] = {"name": name, "size": size, "local": True}
-    fields = ("id", "project", "status", "purpose", "changes", "host", "actual_started_at",
+    fields = ("title", "situation", "task", "action", "result", "verdict", "notes", "branch",
+              "repository", "links", "related", "targets", "evidence", "evaluations", "external",
+              "generated_result", "reports", "baseline_summary", "history", "heads", "conflict", "manual_fields", "mirrored", "stdout",
+              "id", "project", "status", "purpose", "changes", "host", "actual_started_at",
               "actual_ended_at", "commit", "remote_directory", "parameters", "completed_rounds",
               "metrics", "reason", "exit_code", "job_id", "slurm_state", "slurm_detail", "submitted_at")
     return {
@@ -133,13 +136,14 @@ def overview_record(state, record):
         "series": time_series(folder),
         "summary": (folder / "summary.md").is_file(),
         "chart": (folder / "curves.svg").is_file(),
+        "artifact_root": str(path),
         "artifacts": list(artifacts.values()),
     }
 
 
-def write_page(state, name, projects, runs, template):
+def write_page(state, name, projects, runs, template, index):
     page = state / f"overview-{name}.html"
-    data = {"project": name, "projects": projects, "runs": runs}
+    data = {"project": name, "projects": projects, "runs": runs, "index": index}
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     save(page, template.replace("<!--TRAINCTL_DATA-->", payload))
     return page
@@ -222,12 +226,15 @@ def render_pages(state, active, rows, *, entry=None, include_projects=False):
     else:
         state.mkdir(parents=True, exist_ok=True)
     projects = [read_json(path)["id"] for path in sorted(active.glob("*/project.json"))]
+    if any(row["project"] == "inbox" for row in rows):
+        projects.append("inbox")
     runs = [overview_record(state, row) for row in rows]
     template = Path(__file__).with_name("overview.html").read_text(encoding="utf-8")
-    page = write_page(state, entry["id"] if entry else "all", projects, runs, template)
+    index = [{k: r[k] for k in ("id", "title", "job_id", "project")} for r in runs]
+    page = write_page(state, entry["id"] if entry else "all", projects, runs, template, index)
     if include_projects:
         for project in projects:
-            write_page(state, project, projects, [r for r in runs if r["project"] == project], template)
+            write_page(state, project, projects, [r for r in runs if r["project"] == project], template, index)
     if include_projects and (destination := firefox_folder(state)) is not None:
         publish_firefox(state, destination, projects, runs)
     return page

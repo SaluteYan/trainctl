@@ -1,0 +1,12 @@
+[Unit]
+Description=Trainctl local experiment journal
+
+[Service]
+ExecStart=%h/.local/bin/trainctl serve
+WorkingDirectory=%h
+Restart=on-failure
+RestartSec=15
+UMask=0077
+
+[Install]
+WantedBy=default.target

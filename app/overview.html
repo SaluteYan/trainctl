@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
+    <meta name="trainctl-editor" content="<!--EDIT_TOKEN-->">
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>实验记录 · Trainctl</title>
@@ -1058,6 +1059,41 @@
           padding-right: 24px;
         }
       }
+      .filters{max-width:100%}.filters .search{width:clamp(205px,20vw,300px)}
+      .filters,.headline,.rowMeta,.line,.tools,.eyebrow{flex-wrap:wrap}
+      .filters .select select{max-width:195px}
+      .filters #branch{padding-left:12px}
+      .filters #date{width:142px;font-size:13px;color:var(--muted)}
+      .blurb{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.7;font-size:13px;margin-top:7px;color:var(--muted);overflow-wrap:anywhere}
+      .row .line{flex-wrap:nowrap;gap:8px}
+      .row .line strong{flex:1}
+      .decision{font-size:12px;font-weight:550;white-space:nowrap;color:var(--muted)}
+      .decision-1{color:var(--green)}.decision-2{color:var(--amber)}.decision-3{color:var(--rose)}
+      .branchName{font:12px var(--mono);color:var(--accent);overflow:hidden;max-width:200px;text-overflow:ellipsis;display:block!important}
+      .star{display:grid;gap:11px;margin-bottom:19px}
+      .starLine{display:grid;grid-template-columns:70px 1fr;align-items:baseline;line-height:1.8}
+      .starLine>span{display:flex;gap:7px;align-items:center;font-size:13px;color:var(--muted)}
+      .starLine b{background:var(--tint);color:var(--accent);font:600 12px/21px var(--mono);min-width:21px;text-align:center;border-radius:6px}
+      .starLine>div,.extra,.supplement{overflow-wrap:anywhere;white-space:pre-wrap}
+      .extra,.supplement{margin:12px 0 15px;padding:12px 15px;line-height:1.8;background:var(--hover);border-radius:9px;font-size:13px}
+      .history{margin-top:25px}.relation{display:block;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+      .relation span{color:var(--muted);font-size:12px;margin-right:12px}
+      .star + .supplement,.extra{padding:8px 12px;margin:9px 0}.extra + .metrics,.supplement + .metrics{margin-top:16px}
+      .extra p,.supplement p{margin-top:8px}
+      .recordBar{margin:0 0 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+      .recordBar .outline{margin-left:auto;height:30px}
+      #editor{border:1px solid var(--line);background:var(--paper);color:var(--ink);width:min(640px,95vw);padding:0;border-radius:16px;max-height:90vh}
+      #editor::backdrop{background:#101a385c}
+      #editor label{display:block;color:var(--muted);margin-bottom:12px;font-size:13px}
+      #fields,#linkRows,.formSpace{padding:0 22px}
+      #editor textarea,#editor select{display:block;color:var(--ink);background:var(--paper);padding:8px 11px;border-radius:8px;border:1px solid var(--line);width:100%;font-family:inherit;font-size:14px;line-height:1.65;margin-top:5px;resize:vertical}
+      #editor .end{gap:10px}#editor .linkRow select:first-child{max-width:125px}
+      #editor .linkRow select{min-width:0}
+      .dialogBar{background:var(--paper);padding:14px 22px;position:sticky;top:0;z-index:1}
+      .dialogBar:last-child{bottom:0;top:auto;margin-top:15px;border-top:1px solid var(--line)}
+      #editError{color:var(--rose);font-size:13px}#editInfo{margin-bottom:16px}
+      @media(max-width:1050px){.headline{gap:12px}.filters .select select{max-width:145px}}
+      @media(max-width:650px){.filters .search{min-width:100%}.filters #date{width:132px}.filters .select select{max-width:135px}.row .decision{display:none}.starLine{grid-template-columns:61px 1fr}.detail .tabs{gap:16px}.rowMeta .branchName{max-width:130px}.filters #branch{max-width:105px}}
     </style>
   </head>
   <body>
@@ -1078,6 +1114,7 @@
       <div class="headline">
         <h1>实验记录</h1>
         <div class="filters">
+          <label class="select"><select id="kindFilter" aria-label="记录来源" style="padding-left:12px"><option value="">全部来源</option><option value="tracked">Trainctl 训练</option><option value="external">其他作业</option></select></label>
           <label class="search"
             ><input
               type="search"
@@ -1085,6 +1122,8 @@
               placeholder="搜索实验、编号或提交版本"
               aria-label="搜索实验、编号或提交版本"
           /></label>
+          <label class="select"><select id="branch" aria-label="筛选分支"><option value="">全部分支</option></select></label>
+          <input class="outline" type="date" id="date" aria-label="按北京时间筛选日期">
           <label class="select"
             ><select id="server" aria-label="筛选服务器">
               <option value="">全部服务器</option>
@@ -1103,6 +1142,16 @@
         <section class="panel detail" id="detail" aria-label="实验详情"></section>
       </div>
     </main>
+    <dialog id="editor">
+      <form id="editForm">
+        <div class="end dialogBar"><h3>编辑实验记录</h3><button class="square" type="button" id="closeEdit" aria-label="关闭">×</button></div>
+        <div id="editInfo" class="formSpace muted"></div>
+        <div id="fields"></div>
+        <div class="formSpace end"><h3>关联实验</h3><button type="button" class="outline" id="addLink">添加关联</button></div>
+        <div id="linkRows"></div>
+        <div class="end dialogBar"><span id="editError" role="alert"></span><button class="outline primary" type="submit" id="saveEdit">保存修订</button></div>
+      </form>
+    </dialog>
     <div hidden id="notice" role="status"></div>
     <script type="application/json" id="archive">
       <!--TRAINCTL_DATA-->
@@ -1140,8 +1189,14 @@
           (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
         );
       const data = JSON.parse($('archive').textContent);
+      for (const r of data.runs) {
+        r.title ||= r.purpose || r.id;
+        r.task ||= r.purpose || '';
+        r.action ||= r.changes || '';
+        r.verdict ||= '待验证';
+      }
       const label = (id) =>
-        ({ all: '全部项目', 'dexgen-mujoco': 'DexGen MuJoCo', dexflex: 'DexFlex' })[id] || id;
+        ({ all: '全部项目', inbox: '待归档', 'dexgen-mujoco': 'DexGen MuJoCo', dexflex: 'DexFlex' })[id] || id;
       const statuses = {
         all: '全部',
         queued: '排队 / 启动中',
@@ -1204,7 +1259,8 @@
         clearNotice;
       const allTitle = data.project === 'all' ? '实验记录' : label(data.project) + ' · 实验记录';
       document.title = allTitle + ' · Trainctl';
-      $('nav').innerHTML = ['all', ...data.projects]
+      function renderProjects() {
+        $('nav').innerHTML = ['all', ...data.projects]
         .map(
           (id) =>
             '<a href="overview-' +
@@ -1216,6 +1272,8 @@
             '</a>',
         )
         .join('');
+      }
+      renderProjects();
       $('reload').innerHTML = icon('refresh');
       $('reload').onclick = () => location.reload();
       function theme(dark) {
@@ -1270,12 +1328,166 @@
       function fact(name, value, symbol = '') {
         return '<div><dt>' + (symbol ? icon(symbol) : '') + name + '</dt><dd>' + esc(value) + '</dd></div>';
       }
+      let editToken = document.querySelector('meta[name="trainctl-editor"]').content;
+      const editable = location.protocol === 'http:' && location.hostname === '127.0.0.1' && /^[\w-]{30,}$/.test(editToken);
+      const kinds = { baseline:'基线对照', resume:'检查点续训', reference:'参考实验',
+        evaluation:'独立评估', video:'视频回放', diagnosis:'诊断' };
+      const captions = {title:'实验标题',situation:'S · 问题背景',task:'T · 实验目标',action:'A · 主要改动',
+        result:'R · 实验结果',verdict:'实验结论',notes:'个人备注',evidence:'证据与文件位置',links:'实验关系',
+        branch:'分支',project:'所属项目',targets:'量化目标',repository:'代码仓库',remote_directory:'远端目录'};
+      const verdicts=['待验证','达到预期','部分达标','未达预期'];
+      const badge = r => '<span class="decision decision-'+verdicts.indexOf(r.verdict)+'">'+esc(r.verdict||'待验证')+'</span>';
+      const hint = r => r.external && !r.history?.length ? (r.result||r.title) : [r.situation === '背景待补充' ? '' : r.situation, r.action === '改动待补充' ? '' : r.action,
+        r.task === r.title ? '' : r.task].filter(Boolean).map(s=>s.replace(/[。；]+$/,'')).join('。');
+      const starLabels={situation:'问题',task:'目标',action:'改动',result:'结果'};
+      function star(r) {
+        const lines=Object.entries(starLabels).map(([field,text],i)=>
+          '<div class="starLine"><span><b>'+'STAR'[i]+'</b>'+text+'</span><div>'+esc(r[field]||'待补充')+'</div></div>').join('');
+        const additions = (r.evaluations||[]).map(e=>'<p>第 '+esc(e.step)+' 轮 · '+esc(e.label)+' · '+esc(e.metric||'评估达标率')+' '+
+          esc(e.rate)+'%（'+esc(e.n)+' 回合）<br><small>'+esc(e.source)+'</small></p>').join('');
+        const sources=(r.reports||[]).map(report=>'<p>'+esc(timeText(report.at))+' · '+esc(report.source)+' '+copyBtn(report.source,'报告路径')+
+          report.videos.map(path=>'<br>'+esc(path.split('/').pop())+' '+copyBtn(path,'视频路径')).join('')+'</p>').join('');
+        const actual = (r.targets||[]).map(t=>{
+          const label=metrics.find(m=>m[0]===t.metric);
+          const value=r.metrics?.[t.metric];
+          return '<div>'+esc(label?.[1]||t.metric)+' '+esc(t.op)+' '+fmt(t.value*(label?.[3]||1))+' '+esc(label?.[2]||'')+
+            ' · 实际 '+(Number.isFinite(value)?fmt(value*(label?.[3]||1))+' '+esc(label?.[2]||''):'待验证')+'</div>';
+        }).join('');
+        const linked=(r.related||[]).filter(x=>x.reverse&&['evaluation','video','diagnosis'].includes(x.kind));
+        const followup=linked.map(x=>relationLink(x)+'<div class="muted">'+esc(timeText(x.at))+' · '+esc(x.result)+'</div>').join('');
+        const supplementary=r.result&&r.generated_result&&r.result!==r.generated_result?
+          '<details class="supplement"><summary>系统记录</summary>'+esc(r.generated_result)+'</details>':'';
+        return '<div class="star">'+lines+'</div>'+supplementary+
+          (actual?'<div class="extra"><b>训练目标核对</b>'+actual+'</div>':'')+
+          (additions||followup||sources?'<details class="extra"><summary>后续评估与回放 · '+((r.evaluations||[]).length+linked.length+(r.reports||[]).length)+'</summary>'+additions+followup+sources+'</details>':'')+
+          (r.notes?'<div class="extra"><b>备注</b><div>'+esc(r.notes)+'</div></div>':'')+
+          (r.evidence?'<details class="extra"><summary>实验依据</summary>'+esc(r.evidence)+'</details>':'');
+      }
+      function relationLink(item) {
+        const href='overview-'+encodeURIComponent(item.project)+'.html#'+encodeURIComponent(item.id);
+        const type=item.reverse?({baseline:'采用本实验作基线',resume:'从此续训',reference:'参考本实验'})[item.kind]:null;
+        return '<a class="relation" href="'+esc(href)+'"><span>'+esc(type||kinds[item.kind])+'</span>'+
+          esc(item.title)+' <small>'+esc(item.job_id?'#'+item.job_id:item.id)+'</small></a>';
+      }
+      function related(r) {
+        const links=(r.related||[]).map(relationLink).join('');
+        return '<h3>关联实验</h3>'+(r.baseline_summary?'<p class="message">基线训练记录 · '+esc(r.baseline_summary)+'</p>':'')+(links||'<p class="note muted">尚未登记关联关系。</p>')+
+          '<h3 class="history">修订记录</h3>'+(r.history||[]).slice().reverse().map(e=>
+            '<details class="supplement"><summary>'+esc(timeText(e.at))+' · '+
+            esc(({manual:'人工修订',ai:'AI 补充',history:'历史回填'})[e.author]||e.author)+'</summary>'+
+            Object.entries(e.fields).map(([k,v])=>'<p><b>'+esc(captions[k]||k)+'</b>　'+
+              esc(typeof v==='object'?JSON.stringify(v):v)+'</p>').join('')+'</details>').join('');
+      }
+      function editRecord(r) {
+        const dialog=$('editor'), form=$('editForm');
+        const controls=['title','situation','task','action','result','verdict','notes','evidence'];
+        if(r.external)controls.push('project','repository','branch','remote_directory');
+        const options=(values,current)=>values.map(value=>'<option value="'+esc(value)+'" '+
+          (current===value?'selected':'')+'>'+esc(value)+'</option>').join('');
+        $('fields').innerHTML=controls.map(k=>{
+          let control;
+          if(k==='verdict'||k==='project'){
+            control='<select name="'+k+'">'+options(k==='verdict'?verdicts:[...new Set([...data.projects,'inbox'])],r[k])+'</select>';
+          }else{
+            control='<textarea maxlength="6000" name="'+k+'" rows="'+(k==='title'||k==='branch'?1:2)+'">'+esc(r[k]||'')+'</textarea>';
+          }
+          return '<label>'+captions[k]+control+'</label>';
+        }).join('');
+        $('linkRows').replaceChildren();
+        const ruleArea=document.createElement('div');
+        ruleArea.innerHTML='<div class="end"><h3>量化目标</h3><button type="button" class="outline">添加目标</button></div><p class="muted">按末轮训练指标判断，执行失败或数据不足时保留待验证。</p>';
+        const rules=document.createElement('div');
+        ruleArea.append(rules);
+        $('fields').append(ruleArea);
+        function addTarget(rule={metric:'ep_goal_sr_pct',op:'>=',value:null}){
+          const line=document.createElement('div');
+          line.className='end linkRow';
+          line.innerHTML='<select aria-label="指标">'+metrics.map(([k,t,u])=>'<option value="'+k+'" '+(rule.metric===k?'selected':'')+'>'+t+' '+u+'</option>').join('')+
+            '</select><select style="width:85px" aria-label="比较符">'+options(['>=','<='],rule.op)+'</select>'+
+            '<input aria-label="目标值" class="outline" style="width:28%" type="number" required step="any"><button type="button" class="square">×</button>';
+          if(rule.value!=null)line.querySelector('input').value=rule.value*metrics.find(m=>m[0]===rule.metric)[3];
+          line.querySelector('button').onclick=()=>line.remove();
+          rules.append(line);
+        }
+        for(const rule of r.targets||[])addTarget(rule);
+        ruleArea.querySelector('button').onclick=()=>addTarget();
+        function addLink(kind='reference',id=''){
+          const div=document.createElement('div');
+          div.className='end linkRow';
+          div.innerHTML='<select aria-label="关系类型">'+Object.entries(kinds).map(([v,t])=>'<option value="'+v+'" '+
+            (v===kind?'selected':'')+'>'+t+'</option>').join('')+'</select><select aria-label="关联条目"><option value="">选择实验</option>'+
+            data.index.filter(item=>item.id!==r.id).map(item=>'<option value="'+esc(item.id)+'" '+(item.id===id?'selected':'')+'>'+
+            esc((item.job_id?'#'+item.job_id+' · ':'')+item.title+' · '+item.id.slice(-6))+'</option>').join('')+
+            '</select><button type="button" class="square" aria-label="移除关系">×</button>';
+          div.querySelector('button').onclick=()=>div.remove();
+          $('linkRows').append(div);
+        }
+        for(const [kind,ids] of Object.entries(r.links||{}))for(const id of ids)addLink(kind,id);
+        $('addLink').onclick=()=>addLink();
+        $('editError').textContent='';
+        $('editInfo').textContent=r.conflict?'检测到并行修订。请先在关联实验页核对各版本，再保存合并结果。':'只保存修改的字段。修订历史可在关联实验中查看。';
+        form.onsubmit=async e=>{
+          e.preventDefault();
+          const fields={};
+          for(const k of controls){
+            const text=form.elements.namedItem(k).value.trim();
+            if(text!==(r[k]||'').trim())fields[k]=text;
+          }
+          const targets=Array.from(rules.children).map(line=>{
+            const [metric,op]=line.querySelectorAll('select');
+            return {metric:metric.value,op:op.value,value:Number(line.querySelector('input').value)/metrics.find(m=>m[0]===metric.value)[3]};
+          });
+          if(JSON.stringify(targets)!==JSON.stringify(r.targets||[]))fields.targets=targets;
+          const links={};
+          for(const row of $('linkRows').children){
+            const [kind,target]=row.querySelectorAll('select');
+            if(target.value) (links[kind.value]??=[]).push(target.value);
+          }
+          if(JSON.stringify(links)!==JSON.stringify(r.links||{}))fields.links=links;
+          if(!Object.keys(fields).length&&r.conflict)fields.notes=r.notes||'';
+          if(!Object.keys(fields).length){dialog.close();return}
+          $('saveEdit').disabled=true;
+          try{
+            const response=await fetch('/notes',{method:'POST',headers:{'Content-Type':'application/json','X-Trainctl':editToken},
+              body:JSON.stringify({id:r.id,heads:r.heads,fields})});
+            const result=await response.json();
+            if(!response.ok)throw new Error(result.error);
+            const id=fields.project||data.project;
+            const url='overview-'+encodeURIComponent(id)+'.html#'+encodeURIComponent(r.id);
+            if(new URL(url,location.href).pathname===location.pathname){
+              history.replaceState(null,'',url);location.reload();
+            }else location.href=url;
+          }catch(error){$('editError').textContent=error.message}
+          finally{$('saveEdit').disabled=false}
+        };
+        dialog.showModal();
+        dialog.scrollTop=0;
+      }
+      $('closeEdit').onclick=()=>$('editor').close();
+      for(const branch of [...new Set(data.runs.map(r=>r.branch).filter(Boolean))].sort()){
+        $('branch').add(new Option(branch,branch));
+      }
+      $('kindFilter').onchange=renderList;
+      if(data.project!=='inbox' && data.runs.some(r=>!r.external) && !data.runs.some(r=>r.id===selected&&r.external))$('kindFilter').value='tracked';
+      $('branch').onchange=renderList;
+      $('date').onchange=renderList;
+      window.addEventListener('hashchange',()=>{
+        const id=location.hash.slice(1);
+        if(data.runs.some(r=>r.id===id)){
+          currentStatus='all';$('kindFilter').value='';$('query').value='';$('branch').value='';$('server').value='';$('date').value='';
+          tab='overview';key=0;selected=id;renderList();
+          if(mobile.matches)document.body.classList.add('focused');
+        }
+      });
       function renderList() {
         const query = $('query').value.trim().toLowerCase();
         const filtered = data.runs.filter(
           (r) =>
             (!$('server').value || r.host === $('server').value) &&
-            [r.id, r.job_id, r.purpose, r.changes, r.commit, r.project, r.host, label(r.project)]
+            (!$('kindFilter').value || (r.external?'external':'tracked')===$('kindFilter').value) &&
+            (!$('branch').value || r.branch === $('branch').value) &&
+            (!$('date').value || timeText(r.actual_started_at || r.submitted_at).slice(0,10) === $('date').value) &&
+            [r.id, r.title, r.situation, r.action, r.task, r.result, r.notes, r.branch, r.verdict, r.job_id, r.repository, r.remote_directory, r.evidence, r.purpose, r.changes, r.commit, r.project, r.host, label(r.project)]
               .join(' ')
               .toLowerCase()
               .includes(query),
@@ -1312,6 +1524,7 @@
         );
         const chosen =
           matching.find((r) => r.id === selected) ||
+          matching.find((r) => !r.external) ||
           matching.find((r) => r.status === 'completed' && r.series.length) ||
           matching[0];
         if (chosen?.id !== selected) {
@@ -1351,10 +1564,10 @@
             '<span class="line"><strong title="' +
             esc(r.purpose) +
             '">' +
-            esc(r.purpose || r.id) +
+            esc(r.title || r.purpose || r.id) +
             '</strong>' +
-            tag(r) +
-            '</span>' +
+            tag(r) + badge(r) +
+            '</span><span class="blurb">' + esc(hint(r)) + '</span>' +
             '<span class="rowMeta"><span>' +
             icon('clock') +
             (when.slice(11, 16) || '—') +
@@ -1364,11 +1577,12 @@
             esc(r.host) +
             (r.gpu ? ' · GPU ' + esc(r.gpu) : '') +
             '</span>' +
-            (data.project === 'all'
+            (r.branch ? '<span class="branchName">'+esc(r.branch)+'</span>' : '') +
+            (data.project === 'all' && !r.branch
               ? '<span class="projectLabel">' + esc(label(r.project)) + '</span>'
               : '') +
             '<span>' +
-            rounds +
+            (r.external?'Slurm #'+esc(r.job_id):rounds) +
             '</span></span></button>';
         }
         $('list').innerHTML =
@@ -1384,7 +1598,7 @@
           $('reset').onclick = () => {
             currentStatus = 'all';
             $('query').value = '';
-            $('server').value = '';
+            $('kindFilter').value = $('server').value = $('branch').value = $('date').value = '';
             renderList();
           };
         $('detail').hidden = !chosen;
@@ -1467,7 +1681,7 @@
               : '',
           )
           .join('');
-        const reason = r.reason ? '<p class="message bad">' + esc(r.reason) + '</p>' : '';
+        const reason = r.reason && !r.generated_result && !r.external ? '<p class="message bad">' + esc(r.reason) + '</p>' : '';
         const note =
           r.status === 'queued'
             ? 'Slurm 已接收作业，等待训练进程启动。' + esc(r.slurm_detail || '')
@@ -1483,7 +1697,7 @@
             '<div class="chart"><canvas id="plot" role="img" aria-label="' +
             metrics[key][1] +
             '随训练轮次变化"></canvas><div id="tip" class="tip" hidden></div></div><div id="legend" class="legend"></div>'
-          : '<div class="message">' + note + '</div>';
+          : r.external ? '' : '<div class="message">' + note + '</div>';
         return reason + (r.metrics ? '<div class="metrics">' + metricButtons + '</div>' : '') + chart;
       }
       function parameters(r) {
@@ -1504,11 +1718,11 @@
           fact('退出码', r.exit_code);
         return (
           '<h3>主要改动</h3><p class="note">' +
-          esc(r.changes || '暂无改动记录') +
+          esc(r.action || r.changes || '暂无改动记录') +
           '</p><h3>训练参数</h3><dl class="paramGrid">' +
           fields +
           '</dl>' +
-          '<h3>Git 提交</h3><div class="location"><code>' +
+          '<h3>仓库与分支</h3><p class="note">'+esc(r.repository)+' · '+esc(r.branch)+'</p><h3>Git 提交</h3><div class="location"><code>' +
           esc(r.commit) +
           '</code>' +
           (r.commit ? copyBtn(r.commit, '版本号') : '') +
@@ -1528,7 +1742,7 @@
         return fmt(Math.round((n / 1024 ** i) * 10) / 10) + ' ' + ['B', 'KB', 'MB', 'GB'][i];
       }
       function files(r) {
-        const remote = r.host + ':' + r.remote_directory;
+        const remote = r.remote_directory ? r.host + ':' + r.remote_directory : '远端目录待补充';
         const choices = [
           ['all', '全部文件'],
           ['video', '视频'],
@@ -1572,7 +1786,7 @@
                 ? '<a target="_blank" rel="noopener" href="' + esc(url) + '">' + text + '</a>'
                 : text;
               const copyValue = f.local
-                ? decodeURIComponent(new URL(url, window.location.href).pathname)
+                ? (r.artifact_root ? r.artifact_root + '/' + f.name : decodeURIComponent(new URL(url, window.location.href).pathname))
                 : r.host + ':' + r.remote_directory + '/' + f.name;
               return (
                 '<div class="file">' +
@@ -1598,6 +1812,7 @@
         const tabs = [
           ['overview', '训练概览'],
           ['params', '参数与改动'],
+          ['relations', '关联实验'],
           ['files', '实验文件'],
         ];
         const start = timeText(r.actual_started_at);
@@ -1611,11 +1826,11 @@
             metrics.findIndex((m, i) => r.series.some((p) => p[i + 1] != null)),
           );
         }
-        const inner = tab === 'overview' ? overview(r) : tab === 'params' ? parameters(r) : files(r);
+        const inner = tab === 'overview' ? star(r)+overview(r) : tab === 'params' ? parameters(r) : tab==='relations'?related(r):files(r);
         const buttons =
           (r.chart ? link(pointer + '/curves.svg', '原始曲线', 'chart', true) : '') +
           (r.summary ? link(pointer + '/summary.md', '实验总结', 'file') : '') +
-          link(pointer + '/run.json', '完整记录', 'code');
+          (r.external || r.mirrored ? '' : link(pointer + '/run.json', '完整记录', 'code'));
         $('detail').innerHTML =
           '<button id="back">' +
           icon('back') +
@@ -1631,8 +1846,11 @@
           copyBtn(r.id, '实验编号') +
           '</div></div>' +
           '<h2>' +
-          esc(r.purpose || r.id) +
-          '</h2><dl class="facts">' +
+          esc(r.title || r.purpose || r.id) +
+          '</h2><div class="recordBar">'+badge(r)+(r.branch?'<span class="branchName">'+esc(r.branch)+'</span>':'')+
+          (r.conflict?'<span class="decision decision-3">修订冲突 · 请合并</span>':'')+
+          (editable?'<button class="outline" id="edit">编辑记录</button>':'<span class="muted">只读快照</span>')+
+          '</div><dl class="facts">' +
           fact('服务器 / GPU', r.host + (r.gpu ? ' · GPU ' + r.gpu : ''), 'server') +
           fact('开始时间（北京时间）', start.slice(0, 16), 'calendar') +
           ending +
@@ -1658,6 +1876,7 @@
           '</div><div class="quick">' +
           buttons +
           '</div>';
+        if($('edit'))$('edit').onclick=()=>editRecord(r);
         $('detail').scrollTop = 0;
         $('back').onclick = () => {
           document.body.classList.remove('focused');
@@ -1834,6 +2053,43 @@
       if (selected && data.runs.some((r) => r.id === selected) && mobile.matches)
         document.body.classList.add('focused');
       renderList();
+      // Read the local archive only. The sync timer owns all cluster polling.
+      async function updateArchive() {
+        if (document.hidden || $('editor').open) return;
+        try {
+          const response = await fetch(location.pathname, {cache:'no-store'});
+          if (!response.ok) return;
+          const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+          if ($('editor').open) return;
+          editToken = doc.querySelector('meta[name="trainctl-editor"]').content;
+          const text = doc.getElementById('archive').textContent;
+          if (text === $('archive').textContent) return;
+          const next = JSON.parse(text);
+          const positions = [$('list').scrollTop, $('detail').scrollTop];
+          const opened = Array.from(document.querySelectorAll('#detail details'), el => el.open);
+          $('archive').textContent = text;
+          Object.assign(data, next);
+          renderProjects();
+          for (const [control, field] of [['branch','branch'],['server','host']]) {
+            const select = $(control);
+            const value = select.value;
+            select.options.length = 1;
+            const values = new Set(data.runs.map(r => r[field]).filter(Boolean));
+            for (const v of [...values].sort()) select.add(new Option(v, v));
+            if (values.has(value)) select.value = value;
+          }
+          renderList();
+          document.querySelectorAll('#detail details').forEach((el,i) => { el.open = !!opened[i]; });
+          $('list').scrollTop = positions[0];
+          $('detail').scrollTop = positions[1];
+        } catch {
+          $('reload').title = '本机服务暂不可用，保留上次记录';
+        }
+      }
+      if (editable) {
+        setInterval(updateArchive, 30000);
+        document.addEventListener('visibilitychange', updateArchive);
+      }
     </script>
   </body>
 </html>

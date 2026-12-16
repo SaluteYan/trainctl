@@ -66,6 +66,10 @@ def confirmation_message(spec):
               f"服务器  {spec['host']}",
               "GPU  " + "、".join(str(gpu["index"]) for gpu in spec["gpus"]),
               f"Git  {spec['commit']}"]
+    if spec.get("branch"):
+        output.append(f"分支  {spec['branch']}")
+    if spec.get("task"):
+        output.append(f"目标  {spec['task']}")
     if spec.get("slurm"):
         r, a = spec["slurm"], spec["allocation"]
         if r["node"]=="auto":
@@ -94,7 +98,7 @@ def queued(config, for_claim=False):
     tests = (read_json(path) for path in sorted((STATE / "thunderbird-mail-tests").glob("*/test.json")))
     yield from (row for row in tests if row and row["recipient"] == config["recipient"]
                 and row["sender"] == config["sender"])
-    yield from sorted((record for record in records() if eligible(record, config)),
+    yield from sorted((record for record in records() if not record.get("external") and not record.get("mirrored") and eligible(record, config)),
                       key=lambda record: record["id"])
 
 

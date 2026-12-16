@@ -16,3 +16,9 @@
 - 在一次确认里列出项目、方案编号、过期时间、候选节点和 GPU、资源及 MPS、版本和关键参数。使用客户端提问卡或清晰的文字请求。只有用户明确确认该方案后才运行 trainctl start ID --confirm ID。修改条件或过期需新方案。用户未回复时保持等待。
 - 用 trainctl list --refresh 验证实际作业号和状态。提交结果不明时先查唯一作业名与远端回执。取消只针对用户明确授权的运行号和 JobID。用 trainctl fetch 按需取文件。
 - 项目变更同步记录到文档。修改工具后运行 PYTHONPATH=app python3 -m unittest discover -s tests。测试使用临时目录和模拟调度器。
+
+## Trainctl 实验描述与追溯
+
+在已启用项目的实际 Git 工作树中执行 `trainctl project`，核对仓库、分支和共享提交。新分支先同步已提交的版本，禁止退回默认分支。发起正式方案时，根据本次对话、改动和已有实验，主动填写 `--title` 短标题、`--situation` 问题、`--goal` 预期、`--changes` 具体改动及 `--purpose` 训练目的。每项一句，描述随原方案一次确认。已知对照、续训或参考运行号时使用 `--baseline-run`、`--resume-run`、`--reference-run`。只有明确的量化标准才填 `--targets`，勿自行编造。
+
+查询结果时核对 `trainctl list --refresh`、提交版本、轮数、评估口径和文件。后台自动写简要结果。有新证据时用 `trainctl annotate 运行号 --ai --fields '{"result":"简短结论","evidence":"依据及文件位置"}'` 补充，保留人工字段。有充分证据时才填 verdict（达到预期、部分达标、未达预期），其余保留待验证。区分运行完成、训练指标和独立评估。通过 `trainctl discover` 核对直接提交的个人作业，不确定的归属留在待归档。打开 `trainctl view --all --open` 可编辑、筛选和查看修订。不得因补录而提交、重跑或取消作业。

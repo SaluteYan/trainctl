@@ -17,7 +17,7 @@ from zipfile import ZipFile
 HERE = Path(__file__).resolve().parent
 HOME = Path.home()
 EXAMPLES = HERE / "examples"
-PROGRAMS = ("trainctl.py", "worker.py", "mail_notify.py", "thunderbird_host.py", "view.py", "overview.html")
+PROGRAMS = ("bridge.py", "dashboard.py", "journal.py", "trainctl.py", "worker.py", "mail_notify.py", "thunderbird_host.py", "view.py", "overview.html")
 
 
 def read(path):
@@ -38,6 +38,7 @@ def initialize(path):
         raise ValueError(f"{path} 已存在，请直接编辑")
     data = read(EXAMPLES / "settings.json")
     data["primary"] = ask("集群主账号（/shared/users/ 后面的名字）")
+    data["slurm_account"] = ask("个人专属 Slurm 计费账号（可选，共用账号请留空）")
     data["projects"] = ask("本机科研目录", data["projects"])
     names = ask("选择模板，多个用逗号隔开（dexgen-mujoco、dexflex、command）", "dexgen-mujoco")
     data["profiles"] = [s.strip() for s in names.replace("，", ",").split(",")]
@@ -80,6 +81,10 @@ def configuration(data, shared):
         raise ValueError("Slurm 节点名称重复")
     site = {"role": "shared" if shared else "local", "shared": str(root),
             "origin_ssh": aliases[data["origin"]], "status_urls": urls}
+    if data.get("slurm_account"):
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", data["slurm_account"]):
+            raise ValueError("请核对个人 Slurm 计费账号")
+        site["slurm_account"] = data["slurm_account"]
     if data.get("fallback"):
         backup = nodes[data["fallback"]]
         site.update(fallback_ssh=backup["ssh"], fallback_node=backup["node"])
@@ -157,7 +162,7 @@ def files_for_install(data, site, config, shared):
     files[cfg / "config.json"] = dump(config), (0o660 if shared else 0o600)
     if shared:
         return files
-    for item in (HERE / "systemd").glob("trainctl-sync.*"):
+    for item in (HERE / "systemd").glob("trainctl-*.*"):
         files[HOME / ".config/systemd/user" / item.name] = item.read_bytes(), 0o644
     launcher = "trainctl-overview.desktop"
     desktop = (HERE / "assets" / launcher).read_text().replace("{home}", str(HOME))
@@ -223,7 +228,9 @@ def install(args, data, site, config):
         print("确认要在此目录启用后执行", shlex.join([str(entry), "enable", "--project", root]))
     if args.timer:
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
-        subprocess.run(["systemctl", "--user", "enable", "--now", "trainctl-sync.timer"], check=True)
+        subprocess.run(["systemctl", "--user", "enable", "--now", "trainctl-sync.timer", "trainctl-view.service"], check=True)
+        if args.upgrade:
+            subprocess.run(["systemctl", "--user", "restart", "trainctl-view.service"], check=True)
     if data.get("mail") and not shared:
         print("请在 Thunderbird 中从文件安装", lib / "trainctl-mail.xpi")
 

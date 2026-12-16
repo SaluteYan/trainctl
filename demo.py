@@ -8,6 +8,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "app"))
 import view
+import journal
 from worker import write_json
 
 
@@ -34,6 +35,15 @@ def main():
                       remote_directory=f"/example/runs/{run_id}", artifacts=[],
                       submitted_at=f"2026-01-0{3-index}T03:59:59+00:00",
                       gpus=[{"index": "Slurm 分配" if not rounds else 1}])
+        situation, task, action = [
+            ("旧场景中的抓取效果能否迁移到新场景，还没有验证。", "检查不同摆放位置下的抓取稳定性。", "扩大物体初始位置的采样范围，保持策略结构不变。"),
+            ("目前缺少可用于后续比较的掌内旋转基线。", "训练 1,200 轮，末轮训练达标率至少达到 65%。", "固定初始抓姿和随机种子，训练一版基础策略。"),
+            ("接触后物体容易滑落。", "验证更短的更新间隔能否降低掉落率。", "把每个环境的采样步数从 32 调为 16。"),
+        ][index]
+        record.update(title=record["purpose"], situation=situation, task=task, action=action, changes=action,
+                      branch=["scene-test", "main", "contact"][index])
+        if index == 1:
+            record["targets"] = [dict(metric="ep_goal_sr_pct", op=">=", value=65)]
         if rounds:
             record.update(actual_started_at=f"2026-01-0{3-index}T04:00:00+00:00",
                           actual_ended_at=f"2026-01-0{3-index}T05:12:35+00:00")
@@ -52,7 +62,7 @@ def main():
             view.curves(folder)
         write_json(folder / "run.json", record)
         runs.append(record)
-    view.refresh(state, active, runs)
+    view.refresh(state, active, journal.combine(state, runs))
     print("用浏览器打开模拟总览", state / "overview-all.html")
 
 

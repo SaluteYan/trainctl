@@ -7,6 +7,12 @@ Ask your AI coding assistant to “check whether I can run 32 training iteration
 
 Trainctl is designed for **Linux, SSH, and the lab-gpu Slurm cluster**. Use it from your Linux computer or directly in the cluster’s shared workspace. Your project team provides the training code, models, datasets, Python environment, and cluster account.
 
+## Follow an experiment across branches
+
+Run `trainctl view --all --open` to filter by project, Git branch, date and server. Each entry gives a short title and four answers. What prompted the experiment? What was the goal? What changed? What happened? A completed job can still miss its target. Compare a run with its baseline and follow links to evaluations, videos and checkpoints.
+
+After you enable a project, other worktrees with the same Git origin can reuse its settings. Plan from the intended branch and verify the shared commit. Install both ends for synchronized edit history. A personal Slurm accounting ID also lets you find jobs submitted outside Trainctl under **其他作业**. Use **待归档** for unmatched jobs. The editable service runs on your own computer. The offline demo is read-only.
+
 ## Try the offline demo
 
 On GitHub, choose **Code → Download ZIP**. Extract the archive, open the entire folder in your AI coding tool, and run `python3 demo.py` from the repository root. If you have Git installed, you can also download the repository and run the demo with these commands.
@@ -56,6 +62,12 @@ This repository includes the command-line tool, remote worker, HTML dashboard, p
 在电脑上说「帮我用这版代码预检 32 轮训练」，AI 就可以用 Trainctl 查资源、生成待确认方案。确认后，实验室的 Slurm 调度系统分配显卡。几天后打开本机实验记录，按实验目的、日期、版本或作业号就能找到当时的参数、曲线和文件位置。
 
 适合使用 **Linux、SSH 和实验室 lab-gpu 集群** 的同学。可以直接在实验室共享目录使用，也可以从自己的 Linux 电脑操作。训练模型、数据、Python 训练环境和集群账号由项目组提供。
+
+## 几周后，怎么找回一次实验
+
+运行 `trainctl view --all --open`，按项目、Git 分支、日期或服务器筛选。标题下的简述回答三个问题。遇到了什么问题？想达到什么效果？具体改了什么？点开看实际结果、对照实验、评估和视频。即使作业已完成，实验仍可能未达预期。
+
+启用一次后，同一 Git 仓库的新分支和工作树可以沿用配置。在目标分支规划，核对共享端的提交。两端安装后可以同步修订。配置个人 Slurm 计费账号后，直接提交的任务也能在「其他作业」中找到，来源不明确的进入「待归档」。本机服务支持编辑，离线演示只读。
 
 ## 第一次用，先看效果
 

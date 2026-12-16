@@ -1,12 +1,14 @@
 # Trainctl · 实验室 GPU 训练助手
 
+**简体中文** · [English](README.en.md)
+
 在电脑上说「帮我用这版代码预检 32 轮训练」，AI 就可以用 Trainctl 查资源、生成待确认方案。确认后，实验室的 Slurm 调度系统分配显卡。几天后打开本机实验记录，按实验目的、日期、版本或作业号就能找到当时的参数、曲线和文件位置。
 
 适合使用 **Linux、SSH 和实验室 lab-gpu 集群** 的同学。可以直接在实验室共享目录使用，也可以从自己的 Linux 电脑操作。训练模型、数据、Python 训练环境和集群账号由项目组提供。
 
 ## 第一次用，先看效果
 
-在 GitHub 页面点击 **Code → Download ZIP**，解压后用 AI 编程工具打开整个文件夹。如果已经有仓库访问权限和 Git，也可以执行以下命令。
+在 GitHub 页面点击 **Code → Download ZIP**，解压后用 AI 编程工具打开整个文件夹，在仓库根目录运行 `python3 demo.py`。如果已经安装 Git，也可以用以下命令下载仓库并运行演示。
 
 ```bash
 git clone https://github.com/SaluteYan/trainctl.git

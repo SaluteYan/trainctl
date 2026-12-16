@@ -5,6 +5,26 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>实验记录 · Trainctl</title>
+    <script>
+      // Apply the saved theme before the first paint, including on project navigation.
+      const themeKey = 'trainctl-theme';
+      const offline = location.protocol === 'file:';
+      function savedTheme() {
+        try { return localStorage.getItem(themeKey) === 'dark'; }
+        catch { return document.documentElement.classList.contains('dark'); }
+      }
+      function rememberTheme(dark) {
+        try { localStorage.setItem(themeKey, dark ? 'dark' : 'light'); } catch {}
+      }
+      // Browsers may isolate localStorage for each offline HTML file.
+      const carriedTheme = offline && location.hash.match(/^#theme=(dark|light)&run=([\w.-]*)$/);
+      if (carriedTheme) {
+        rememberTheme(carriedTheme[1] === 'dark');
+        history.replaceState(null, '', location.href.split('#')[0] +
+          (carriedTheme[2] ? '#' + carriedTheme[2] : ''));
+      }
+      document.documentElement.classList.toggle('dark', carriedTheme ? carriedTheme[1] === 'dark' : savedTheme());
+    </script>
     <style>
       :root {
         color-scheme: light;
@@ -1106,7 +1126,7 @@
         <nav id="nav" aria-label="项目"></nav>
         <div class="tools">
           <button class="square" id="reload" title="重新读取本机记录" aria-label="刷新"></button>
-          <button class="square" id="theme" title="切换深浅色" aria-label="切换深浅色"></button>
+          <button class="square" id="theme" title="所有项目切换为深色" aria-label="所有项目使用深色主题"></button>
         </div>
       </div>
     </header>
@@ -1276,25 +1296,46 @@
       renderProjects();
       $('reload').innerHTML = icon('refresh');
       $('reload').onclick = () => location.reload();
-      function theme(dark) {
-        document.documentElement.classList.toggle('dark', dark);
+      function applyTheme(dark) {
+        const root = document.documentElement;
+        const changed = root.classList.contains('dark') !== dark;
+        root.classList.toggle('dark', dark);
         $('theme').innerHTML = icon(dark ? 'sun' : 'moon');
         $('theme').setAttribute('aria-pressed', String(dark));
+        $('theme').title = dark ? '所有项目切换为浅色' : '所有项目切换为深色';
+        if (changed) drawChart();
       }
-      try {
-        theme(localStorage.getItem('trainctl-theme') === 'dark');
-      } catch {
-        theme(false);
+      applyTheme(document.documentElement.classList.contains('dark'));
+      window.addEventListener('storage', (event) => {
+        if (event.key === themeKey || event.key === null) applyTheme(savedTheme());
+      });
+      window.addEventListener('pageshow', (event) => {
+        if (event.persisted) applyTheme(savedTheme());
+      });
+      let offlineThemes;
+      if (offline) {
+        // Pass the choice to another snapshot even when opened in the same tab.
+        document.addEventListener('click', (event) => {
+          const link = event.target.closest('#nav a, a.relation');
+          if (!link || link.pathname === location.pathname) return;
+          const mode = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+          const run = link.hash.slice(1).split('&run=').pop();
+          link.hash = 'theme=' + mode + '&run=' + run;
+        });
+        try {
+          offlineThemes = new BroadcastChannel(themeKey);
+          offlineThemes.onmessage = ({data}) => {
+            if (typeof data !== 'boolean') return;
+            rememberTheme(data);
+            applyTheme(data);
+          };
+        } catch {}
       }
       $('theme').onclick = () => {
-        theme(!document.documentElement.classList.contains('dark'));
-        try {
-          localStorage.setItem(
-            'trainctl-theme',
-            document.documentElement.classList.contains('dark') ? 'dark' : 'light',
-          );
-        } catch {}
-        drawChart();
+        const dark = !document.documentElement.classList.contains('dark');
+        rememberTheme(dark);
+        applyTheme(dark);
+        offlineThemes?.postMessage(dark);
       };
       $('query').insertAdjacentHTML('beforebegin', icon('search'));
       $('server').insertAdjacentHTML('beforebegin', icon('server'));
